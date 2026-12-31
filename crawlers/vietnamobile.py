@@ -110,9 +110,9 @@ class VietnamobileCrawler(BaseCrawler):
         at_max_depth = len(prefix) >= MAX_SEARCH_DEPTH
 
         if got < self.THRESHOLD or at_max_depth:
-            self._save(numbers)
+            saved = self._save(numbers)
             self.store.mark_done(self.job_id, prefix)
-            self.logger.info(f"[T{t}] leaf prefix={prefix!r} got={got} saved={got}")
+            self.logger.info(f"[T{t}] leaf prefix={prefix!r} got={got} saved={saved}")
         else:
             children = [f"{prefix}{d}" for d in "0123456789"]
             self.store.enqueue(self.job_id, children)

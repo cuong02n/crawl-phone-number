@@ -134,9 +134,12 @@ def _ws_payload() -> dict:
         try:
             with open(csv_file, "rb") as f:
                 f.seek(0, 2)
-                f.seek(max(0, f.tell() - 60 * 14))
+                start = max(0, f.tell() - 60 * 35)
+                f.seek(start)
+                if start:
+                    f.readline()
                 lines = [ln.strip() for ln in f.read().decode("utf-8", errors="ignore").split("\n") if ln.strip()]
-                numbers.extend(lines)
+                numbers.extend(line.split(",", 1)[0] for line in lines)
         except Exception:
             pass
 
@@ -245,12 +248,26 @@ def _live_stats(job_id: str) -> dict:
     return {}
 
 
-def _start(job_id: str, network: str):
-    crawler = _make_crawler(job_id, network)
-    _crawlers[job_id] = crawler
-    meta = store.get_meta(job_id)
-    threads = int(meta.get("threads", 1))
-    threading.Thread(target=crawler.run, kwargs={"threads": threads}, daemon=True).start()
+_start_lock = threading.Lock()
+_job_threads: dict[str, threading.Thread] = {}
+
+
+def _start(job_id: str, network: str, retry: bool = False):
+    with _start_lock:
+        previous = _job_threads.get(job_id)
+        if previous and previous.is_alive():
+            raise HTTPException(409, "Job is still running or stopping")
+        job = store.get_job(job_id)
+        if job["total_saved"] and not os.path.isfile(job["output_file"]):
+            raise HTTPException(409, "Restore the existing CSV before resuming")
+        if retry:
+            store.requeue_failed(job_id)
+        crawler = _make_crawler(job_id, network)
+        _crawlers[job_id] = crawler
+        threads = int(store.get_meta(job_id).get("threads", 1))
+        worker = threading.Thread(target=crawler.run, kwargs={"threads": threads}, daemon=True)
+        _job_threads[job_id] = worker
+        worker.start()
 
 
 def _pause(job_id: str):
@@ -484,10 +501,8 @@ def list_jobs():
 def create_job(body: CreateJobRequest):
     if body.network not in ("viettel", "vnpt", "vietnamobile"):
         raise HTTPException(400, "network must be 'viettel', 'vnpt' or 'vietnamobile'")
-    cfg = load_config()
-    # VNPT always requires proxy; Viettel/Vietnamobile only if no_proxy flag is False.
-    needs_proxy = body.network == "vnpt" or not body.no_proxy
-    if needs_proxy and not cfg.get("proxy_dns", "").strip():
+    needs_proxy = body.network != "vnpt" and not body.no_proxy
+    if needs_proxy and not load_config().get("proxy_dns", "").strip():
         raise HTTPException(400, "Chưa cấu hình proxy. Vào Settings để nhập proxy trước khi chạy.")
     if body.network == "viettel" and not body.x_csrf_token.strip():
         raise HTTPException(400, "Viettel yêu cầu x-csrf-token.")
@@ -567,8 +582,7 @@ def retry_job(job_id: str):
     job = store.get_job(job_id)
     if not job:
         raise HTTPException(404, "Job not found")
-    store.requeue_failed(job_id)
-    _start(job_id, job["network"])
+    _start(job_id, job["network"], retry=True)
     return {"status": "retrying"}
 
 
@@ -577,6 +591,7 @@ def delete_job(job_id: str):
     _pause(job_id)
     store.delete_job(job_id)
     _crawlers.pop(job_id, None)
+    _job_threads.pop(job_id, None)
     return {"status": "deleted"}
 
 
@@ -621,14 +636,23 @@ def recent_numbers(limit: int = 60):
             with open(csv_file, "rb") as f:
                 f.seek(0, 2)
                 size = f.tell()
-                f.seek(max(0, size - limit * 14))
+                start = max(0, size - limit * 35)
+                f.seek(start)
+                if start:
+                    f.readline()
                 content = f.read().decode("utf-8", errors="ignore")
                 lines = [ln.strip() for ln in content.split("\n") if ln.strip()]
-                numbers.extend(lines)
+                for ln in lines:
+                    parts = ln.split(",", 1)
+                    phone = parts[0]
+                    time_str = parts[1] if len(parts) > 1 else "[Dữ liệu cũ]"
+                    numbers.append({"phone": phone, "time": time_str})
         except Exception:
             pass
-    seen = dict.fromkeys(numbers)
-    return {"numbers": list(seen)[-limit:]}
+    seen = {}
+    for item in numbers:
+        seen[item["phone"]] = item
+    return {"numbers": list(seen.values())[-limit:]}
 
 
 # ── Data / Explorer ────────────────────────────────────────────────────────────
@@ -649,19 +673,21 @@ def preview_data(body: FilterRequest):
     try:
         fns = [fn for n in body.presets if (fn := resolve_preset(n)) is not None]
         filter_fn = (lambda num: all(fn(num) for fn in fns)) if fns else None
-        numbers: list[str] = []
+        numbers = []
         total = 0
         filtered = 0
         with open(body.file, "r", encoding="utf-8", errors="ignore") as f:
             for line in f:
-                num = line.strip()
+                parts = line.strip().split(",", 1)
+                num = parts[0]
+                time_str = parts[1] if len(parts) > 1 else "[Dữ liệu cũ]"
                 if not num:
                     continue
                 total += 1
                 if filter_fn is None or filter_fn(num):
                     filtered += 1
                     if body.limit == 0 or len(numbers) < body.limit:
-                        numbers.append(num)
+                        numbers.append({"phone": num, "time": time_str})
         return {
             "numbers": numbers,
             "filtered_count": filtered if filter_fn else total,

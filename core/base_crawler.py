@@ -1,8 +1,11 @@
 import logging
+import os
+import sqlite3
 import queue
 import threading
 import time
 from abc import ABC, abstractmethod
+from datetime import datetime
 
 from .job_store import JobStatus, JobStore
 
@@ -19,6 +22,7 @@ class BaseCrawler(ABC):
         self.store = store
         self._stop_event = threading.Event()
         self._file_lock = threading.Lock()
+        self._seen = None
 
         self._threads_lock = threading.Lock()
         self._active_count = 0
@@ -95,17 +99,22 @@ class BaseCrawler(ABC):
                     break
             time.sleep(0.3)
 
+        if self._seen is not None:
+            self._seen.close()
+            self._seen = None
         if self._stop_event.is_set():
             # _pause() already wrote PAUSED to DB before setting stop_event.
             # Don't overwrite — a resume() may have already set status back to RUNNING.
-            self.logger.info(f"=== Job {self.job_id} PAUSED ===")
+            self.logger.info("Job %s stopped", self.job_id)
         else:
             job = self.store.get_job(self.job_id)
             if job and job["status"] == JobStatus.PAUSED:
                 self.logger.info(f"=== Job {self.job_id} PAUSED (DB signal) ===")
             else:
-                self.store.set_status(self.job_id, JobStatus.COMPLETED)
-                self.logger.info(f"=== Job {self.job_id} COMPLETED ===")
+                failed = self.store.get_progress(self.job_id)["failed"]
+                status = JobStatus.PARTIAL if failed else JobStatus.COMPLETED
+                self.store.set_status(self.job_id, status)
+                self.logger.info("Job %s %s, failed=%d", self.job_id, status.value, failed)
 
     def _spawn_worker(self, idx: int):
         with self._threads_lock:
@@ -157,7 +166,14 @@ class BaseCrawler(ABC):
                 continue
 
             spin_cycles = 0
-            self._process(pattern)
+            try:
+                self._process(pattern)
+            except Exception:
+                self.logger.exception("Could not process pattern %s", pattern)
+                self.store.mark_failed(self.job_id, pattern)
+                self.store.set_status(self.job_id, JobStatus.FAILED, reason="Worker error, see log")
+                self._stop_event.set()
+                return
 
     def _process(self, pattern: str):
         t = getattr(self._tl, 'num', 1)
@@ -174,9 +190,9 @@ class BaseCrawler(ABC):
             return
 
         if len(numbers) < self.THRESHOLD:
-            self._save(numbers)
+            saved = self._save(numbers)
             self.store.mark_done(self.job_id, pattern)
-            self.logger.info(f"[T{t}] leaf pattern={pattern} got={len(numbers)} saved={len(numbers)}")
+            self.logger.info(f"[T{t}] leaf pattern={pattern} got={len(numbers)} saved={saved}")
         elif "?" in pattern:
             idx = pattern.index("?")
             children = [pattern[:idx] + d + pattern[idx + 1:] for d in "0123456789"]
@@ -190,12 +206,32 @@ class BaseCrawler(ABC):
             self._save(numbers)
             self.store.mark_done(self.job_id, pattern)
 
-    def _save(self, numbers: list[str]):
+    def _save(self, numbers: list[str]) -> int:
         if not numbers:
-            return
-        output_file = self.store.get_output_file(self.job_id)
+            return 0
+        path = self.store.get_output_file(self.job_id)
         with self._file_lock:
-            with open(output_file, "a", encoding="utf-8") as f:
-                for n in sorted(numbers):
-                    f.write(n + "\n")
-        self.store.increment_saved(self.job_id, len(numbers))
+            # A temporary SQLite index bounds memory even for multi-million-row resumes.
+            if self._seen is None:
+                index = sqlite3.connect("", check_same_thread=False)
+                index.execute("CREATE TABLE seen(phone TEXT PRIMARY KEY) WITHOUT ROWID")
+                if os.path.exists(path):
+                    with open(path, encoding="utf-8-sig") as src:
+                        index.executemany("INSERT OR IGNORE INTO seen VALUES (?)",
+                                          ((line.partition(",")[0].strip(),) for line in src))
+                index.commit()
+                self._seen = index
+            with self._seen:
+                fresh = [n for n in sorted(set(numbers)) if n and self._seen.execute(
+                    "INSERT OR IGNORE INTO seen VALUES (?)", (n,)
+                ).rowcount]
+                if fresh:
+                    stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                    with open(path, "a+", encoding="utf-8") as out:
+                        if out.tell():
+                            out.seek(out.tell() - 1)
+                            if out.read() != "\n":
+                                out.write("\n")
+                        out.writelines(f"{n},{stamp}\n" for n in fresh)
+                    self.store.increment_saved(self.job_id, len(fresh))
+            return len(fresh)

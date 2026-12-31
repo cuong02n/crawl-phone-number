@@ -19,6 +19,7 @@ class VNPTCrawler(BaseCrawler):
     def __init__(self, job_id: str, store: JobStore):
         super().__init__(job_id, store)
         self._session = requests.Session()
+        self._session.trust_env = False  # VNPT always connects directly.
 
     def run(self, threads: int = 1):
         """Override to seed 5 prefix roots then delegate to base worker loop."""
@@ -53,9 +54,9 @@ class VNPTCrawler(BaseCrawler):
         at_max_depth = len(search) >= MAX_SEARCH_DEPTH
 
         if total_items < self.THRESHOLD or at_max_depth:
-            self._save(numbers)
+            saved = self._save(numbers)
             self.store.mark_done(self.job_id, encoded)
-            self.logger.info(f"[T{t}] leaf prefix={prefix} search={search!r} saved={len(numbers)}")
+            self.logger.info(f"[T{t}] leaf prefix={prefix} search={search!r} saved={saved}")
         else:
             children = [f"{prefix}:{search}{d}" for d in "0123456789"]
             self.store.enqueue(self.job_id, children)

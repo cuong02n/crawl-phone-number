@@ -47,7 +47,7 @@ Các lần sau có thể bỏ bước tạo môi trường và cài thư viện 
 
 Mở [Phone Crawler](http://127.0.0.1:3000/projects/phone-crawler). Kiểm tra [thống kê](http://127.0.0.1:9000/api/stats) trả JSON và kết nối `/ws` trong DevTools. Dừng từng server bằng Ctrl+C.
 
-Bản backend local `c111bf8` dùng SQLite. Khi đổi máy, kiểm tra riêng `jobs.db`, `data/` và `config.json` trước khi chạy nếu cần giữ dữ liệu cũ. Dừng backend trước khi sao chép dữ liệu. Cấu hình PostgreSQL và token trong tài liệu triển khai chỉ áp dụng cho backend hỗ trợ chúng.
+Backend local dùng SQLite. Khi đổi máy, kiểm tra riêng `jobs.db`, `data/` và `config.json` trước khi chạy nếu cần giữ dữ liệu cũ. Dừng backend trước khi sao chép dữ liệu. Cấu hình PostgreSQL và token trong tài liệu triển khai chỉ áp dụng cho backend hỗ trợ chúng.
 
 ### Streamlit (legacy, vẫn dùng được)
 
@@ -63,7 +63,7 @@ Mở trình duyệt tại `http://localhost:8501`.
 
 | Đường dẫn | Nội dung |
 |---|---|
-| `data/{network}_{job_id}.csv` | CSV không tiêu đề. Bản Git c111bf8 ghi một số/dòng. Bản sửa local ngày 2026-12-31 ghi thêm thời gian sau dấu phẩy. |
+| `data/{network}_{job_id}.csv` | CSV không tiêu đề. Dòng mới ghi `số,YYYY-MM-DD HH:MM:SS`. Dòng cũ có thể chỉ chứa số. |
 | `logs/{job_id}.log` | Log tiến trình của từng job |
 | `jobs.db` | SQLite lưu trạng thái toàn bộ job và queue |
 
@@ -73,17 +73,17 @@ Mở trình duyệt tại `http://localhost:8501`.
 
 ### 1. Điều kiện tạo job qua API
 
-- VNPT yêu cầu `proxy_dns` để qua bước tạo job. Hàm `VNPTCrawler._query` không gắn proxy từ config.json vào Session. Đừng giả định lưu lượng đi qua proxy này.
+- **VNPT luôn kết nối trực tiếp, không cần proxy.** Khi tạo job, chỉ gửi `network` và `threads`. Không kiểm tra DNS proxy hoặc đọc proxy từ biến môi trường cho VNPT. Giữ quy tắc này khi sửa API, form và crawler.
 - Viettel cần cookie, CSRF và loại thuê bao 2 hoặc 22. Vietnamobile cần token. Cả hai cần proxy DNS trừ khi chọn `no_proxy`.
-- VNPT tự mở rộng từ 5 đầu số. Một job trên giao diện có thể gửi nhiều truy vấn. Kiểm tra số pattern lỗi ngay cả khi trạng thái là completed.
+- VNPT tự mở rộng từ 5 đầu số. Một job trên giao diện có thể gửi nhiều truy vấn. Nếu còn pattern lỗi khi hết hàng đợi, trạng thái là `completed_with_errors`. Chọn Retry failed để thử lại các pattern lỗi.
 
 ### Lưu dữ liệu và chuyển máy
 
-Mỗi lần lưu, `BaseCrawler._save` sắp xếp lô, ghi nối tiếp rồi tăng `total_saved`. Hàm này không loại trùng. Không có kết quả thì có thể chưa có CSV. SQLite giữ metadata và hàng đợi, gồm cả thông tin phiên. Bảo vệ bản sao lưu.
+Mỗi job có một CSV. Khi ghi lần đầu mỗi lượt chạy, crawler lập chỉ mục SQLite tạm từ cột số trong CSV hiện có. Chỉ ghi các số mới trong cùng job, kể cả khi nhiều luồng chạy hoặc sau khi resume. Dữ liệu lịch sử và số trùng giữa các job được giữ nguyên. Với file lớn, lần ghi đầu sau resume cần thời gian và dung lượng tạm.
 
-Job mới dùng thư mục gốc backend hiện tại. Job cũ lưu đường dẫn tuyệt đối trong `jobs.output_file` và `jobs.log_file`. Sau khi chuyển máy, đối chiếu hai cột với file thực trước khi resume. Explorer quét trực tiếp thư mục data. Sao lưu trước khi chỉnh DB. Bản hiện tại có thể báo `no such table: jobs` trên DB trống do chạy ALTER trước CREATE. Giữ nguyên DB đang dùng.
+Chạy một backend trên mỗi bộ dữ liệu. Dừng backend trước khi sao chép `jobs.db`, `data/`, `logs/` và `config.json`. Giữ kín thông tin phiên. Khi mở DB, backend tạo bảng trước khi nâng cấp, chuẩn hóa đường dẫn theo tên job và đếm lại các dòng không trống trong CSV, kể cả dòng trùng cũ. SQLite lưu đường dẫn tương đối, API trả đường dẫn đầy đủ trên máy hiện tại. Nếu thiếu CSV và bộ đếm lớn hơn 0, khôi phục file trước khi resume. Job chưa lưu số có thể chưa có CSV. Explorer cũng hiển thị file không còn job trong DB.
 
-### Cấu hình proxy
+### Cấu hình proxy cho Viettel và Vietnamobile
 
 Nếu IP bị chặn, điền thông tin proxy trước khi crawl:
 

@@ -17,6 +17,7 @@ class JobStatus(str, Enum):
     RUNNING   = "running"
     PAUSED    = "paused"
     COMPLETED = "completed"
+    PARTIAL   = "completed_with_errors"
     FAILED    = "failed"
 
 
@@ -30,15 +31,6 @@ class JobStore:
         self._init_schema()
 
     def _init_schema(self):
-        # migrate: add columns if missing
-        cols = [r[1] for r in self.conn.execute("PRAGMA table_info(jobs)").fetchall()]
-        if "meta" not in cols:
-            self.conn.execute("ALTER TABLE jobs ADD COLUMN meta TEXT DEFAULT '{}'")
-            self.conn.commit()
-        if "fail_reason" not in cols:
-            self.conn.execute("ALTER TABLE jobs ADD COLUMN fail_reason TEXT DEFAULT ''")
-            self.conn.commit()
-
         self.conn.executescript("""
             CREATE TABLE IF NOT EXISTS jobs (
                 id          TEXT PRIMARY KEY,
@@ -65,13 +57,50 @@ class JobStore:
         """)
         self.conn.commit()
 
-    # ── Job lifecycle ──────────────────────────────────────────────────────────
+        # migrate: add columns if missing
+        cols = [r[1] for r in self.conn.execute("PRAGMA table_info(jobs)").fetchall()]
+        if "meta" not in cols:
+            self.conn.execute("ALTER TABLE jobs ADD COLUMN meta TEXT DEFAULT '{}'")
+            self.conn.commit()
+        if "fail_reason" not in cols:
+            self.conn.execute("ALTER TABLE jobs ADD COLUMN fail_reason TEXT DEFAULT ''")
+            self.conn.commit()
+
+        self._reconcile_files()
+
+    def _reconcile_files(self):
+        # Store portable paths. Resolve only the known filenames inside this checkout.
+        for row in self.conn.execute("SELECT * FROM jobs").fetchall():
+            output = f"data/{row['network']}_{row['id']}.csv"
+            log = f"logs/{row['id']}.log"
+            count = row["total_saved"]
+            path = os.path.join(ROOT_DIR, output)
+            if os.path.isfile(path):
+                with open(path, "rb") as stream:
+                    count = sum(1 for line in stream if line.strip())
+            status = row["status"]
+            if status == JobStatus.COMPLETED and self.get_progress(row["id"])["failed"]:
+                status = JobStatus.PARTIAL
+            values = (output, log, count, status)
+            if values != tuple(row[k] for k in ("output_file", "log_file", "total_saved", "status")):
+                self.conn.execute(
+                    "UPDATE jobs SET output_file=?, log_file=?, total_saved=?, status=? WHERE id=?",
+                    (*values, row["id"]),
+                )
+        self.conn.commit()
+
+    @staticmethod
+    def _resolve(row):
+        job = dict(row)
+        for key in ("output_file", "log_file"):
+            job[key] = os.path.normpath(os.path.join(ROOT_DIR, job[key]))
+        return job
 
     def create_job(self, network: str, pattern: str, meta: dict | None = None) -> str:
         job_id = str(uuid.uuid4())[:8]
         now = datetime.now().isoformat()
-        output_file = os.path.join(DATA_DIR, f"{network}_{job_id}.csv")
-        log_file = os.path.join(LOG_DIR, f"{job_id}.log")
+        output_file = f"data/{network}_{job_id}.csv"
+        log_file = f"logs/{job_id}.log"
 
         with self._db_lock:
             self.conn.execute(
@@ -101,14 +130,14 @@ class JobStore:
             row = self.conn.execute(
                 "SELECT * FROM jobs WHERE id=?", (job_id,)
             ).fetchone()
-        return dict(row) if row else None
+        return self._resolve(row) if row else None
 
     def list_jobs(self) -> list[dict]:
         with self._db_lock:
             rows = self.conn.execute(
                 "SELECT * FROM jobs ORDER BY created_at DESC"
             ).fetchall()
-        return [dict(r) for r in rows]
+        return [self._resolve(r) for r in rows]
 
     def delete_job(self, job_id: str):
         with self._db_lock:
@@ -238,15 +267,7 @@ class JobStore:
         return json.loads(row["meta"] or "{}") if row else {}
 
     def get_output_file(self, job_id: str) -> str:
-        with self._db_lock:
-            row = self.conn.execute(
-                "SELECT output_file FROM jobs WHERE id=?", (job_id,)
-            ).fetchone()
-        return row["output_file"] if row else ""
+        return (self.get_job(job_id) or {}).get("output_file", "")
 
     def get_log_file(self, job_id: str) -> str:
-        with self._db_lock:
-            row = self.conn.execute(
-                "SELECT log_file FROM jobs WHERE id=?", (job_id,)
-            ).fetchone()
-        return row["log_file"] if row else ""
+        return (self.get_job(job_id) or {}).get("log_file", "")

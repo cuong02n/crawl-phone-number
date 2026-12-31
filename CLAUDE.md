@@ -49,7 +49,7 @@ crawlers/
   vnpt.py          — VNPTCrawler: overrides run()/_process() for prefix-based API
 data/              — output CSVs, one per job: {network}_{job_id}.csv
 logs/              — per-job log files: {job_id}.log
-jobs.db            — SQLite database (runtime, gitignored)
+jobs.db            — SQLite database (runtime, currently tracked)
 archive/
   v1/              — legacy standalone scripts (do not use)
     viettel/       — main_03.py, main_08.py, main_09.py, crawl_viettel.py
@@ -89,7 +89,7 @@ archive/
 ```
 
 **Validation rules:**
-- `proxy_dns` must be configured in `config.json` (Settings page) — blocks all networks
+- **VNPT luôn kết nối trực tiếp, không cần proxy.** Khi tạo job, chỉ gửi `network` và `threads`. Không kiểm tra DNS proxy hoặc đọc proxy từ biến môi trường cho VNPT. Giữ quy tắc này khi sửa API, form và crawler.
 - `x_csrf_token` and `cookie` are required for Viettel jobs
 
 `x_csrf_token` and `cookie` are stored in the `meta` JSON column of the `jobs` table so they survive pause/resume.
