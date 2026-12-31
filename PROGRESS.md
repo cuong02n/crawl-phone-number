@@ -39,3 +39,7 @@ Một job hoàn tất đủ dữ liệu là mốc để cập nhật. Hai lượ
 ## 2026-12-31 — Đã xác minh tách Kho số và Jobs
 
 Thay thế quyết định liên kết cập nhật với job trước đó. /projects/phone-crawler/inventory dùng API /api/inventory/refresh và /cancel, có tiến độ và lịch sử riêng trong inventory.db. Không tự đồng bộ từ Jobs. Giữ nguyên ba mốc đã nhập. Khi đổi máy phải mang theo inventory.db để giữ kho. Kiểm tra 10 test gồm hai chiều độc lập, dừng và lỗi, kiểm tra Chromium 390 px với POST giả lập. Chưa quét diện rộng. Tiếp theo duyệt PR hai repo.
+
+## 2026-12-31 18:28 — Đã xác minh các luồng sử dụng
+
+Tóm tắt 5 màn hình Dashboard, Kho số, Jobs, Explorer và Settings. Đã đối chiếu README.md, route và API. Kho số cập nhật độc lập, Jobs tạo CSV riêng. Không chạy crawl. Bước tiếp theo khi cần là kiểm tra lượt cập nhật kho thực tế.
