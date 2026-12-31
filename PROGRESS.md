@@ -43,3 +43,7 @@ Thay thế quyết định liên kết cập nhật với job trước đó. /pr
 ## 2026-12-31 18:28 — Đã xác minh các luồng sử dụng
 
 Tóm tắt 5 màn hình Dashboard, Kho số, Jobs, Explorer và Settings. Đã đối chiếu README.md, route và API. Kho số cập nhật độc lập, Jobs tạo CSV riêng. Không chạy crawl. Bước tiếp theo khi cần là kiểm tra lượt cập nhật kho thực tế.
+
+## 2026-12-31 18:30 — Đã xác minh chức năng chính
+
+Tóm tắt chức năng chính theo mục đích sử dụng. Cập nhật và tra cứu kho độc lập, crawl theo yêu cầu, lọc và tải CSV. Đã đối chiếu README. Không thay đổi chức năng. Tiếp theo kiểm tra khi có lượt cập nhật kho thực tế.
