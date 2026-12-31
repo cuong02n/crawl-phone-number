@@ -19,3 +19,7 @@ VNPT không dùng proxy cấu hình hoặc proxy môi trường. Đã kiểm tra
 ## 2026-12-31 — Đã xác minh chẩn đoán proxy và lỗi truy vấn
 
 Settings kiểm tra proxy đã lưu bằng POST /api/config/test tới example.com, nhận HTTP 200 với cấu hình hiện có. Giữ nguyên cấu hình và VNPT trực tiếp. Lỗi request gần nhất được lưu vào fail_reason và hiện trên thẻ job. Năm test backend qua, Portfolio build thành công. Chromium giả lập HTTP 407, PROXY_MISSING và TIMEOUT hiển thị đúng. Chưa chạy job diện rộng. Tiếp theo duyệt PR và triển khai cả hai repo cùng nhau.
+
+## 2026-12-31 14:44 — Đã xác minh trạng thái
+
+Kiểm tra trạng thái Phone Crawler. FE 3000 và API 9000 trả HTTP 200, trình duyệt nhận dữ liệu WebSocket /ws. Không có job đang chạy. Có thể mở dashboard.
