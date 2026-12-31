@@ -4,38 +4,50 @@ Công cụ tự động thu thập số điện thoại sim số đẹp từ Vie
 
 ---
 
-## Cài đặt
+## Phone Crawler trên máy mới
 
-```bash
-pip install -r requirements.txt
+| Thành phần | Đường dẫn tính từ gốc repo | Ví dụ đường dẫn đầy đủ trên máy hiện tại |
+| --- | --- | --- |
+| Backend crawl-phone-number | `app.py` | `D:\CODE\crawl-phone-number\app.py` |
+| Frontend Portfolio | `src/features/phone-crawler/CrawlerApp.jsx` | `D:\CODE\Portfolio\src\features\phone-crawler\CrawlerApp.jsx` |
+
+Frontend đã chuyển sang Portfolio. Không khôi phục `ui/` từ Git khi thấy thiếu thư mục này. Nếu có `ui/dist`, cổng 9000 có thể hiển thị bản cũ.
+
+Cài Git, Python 3.11, Node.js và npm. Nếu chưa có hai repo, chạy trong thư mục tùy chọn có quyền ghi và có quyền truy cập GitHub tương ứng.
+
+```powershell
+git clone https://github.com/cuong02n/crawl-phone-number.git
+git clone https://github.com/cuong02n/Portfolio.git
 ```
 
----
+Hai repo có thể nằm khác ổ hoặc đổi tên. Trong mỗi terminal PowerShell, mở thư mục bất kỳ bên trong đúng repo. Lệnh Git bên dưới lấy đường dẫn tuyệt đối trên máy đó. Nếu đang ở ngoài repo, thay dòng đầu mỗi khối bằng đường dẫn đầy đủ thực tế, ví dụ `$be = 'E:\My Projects\crawl-phone-number'` hoặc `$fe = 'C:\Work\Portfolio'`. Kiểm tra `git remote get-url origin` nếu có nhiều bản sao.
 
-## Khởi động
+**Terminal 1 · crawl-phone-number**
 
-### React + FastAPI (UI chính)
-
-**Terminal 1 — Backend:**
-```bash
-python app.py
-# hoặc: uvicorn app:app --host 0.0.0.0 --port 8000 --reload
+```powershell
+$be = git rev-parse --show-toplevel
+Set-Location -LiteralPath $be
+python -m venv .venv
+& .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+& .\.venv\Scripts\python.exe -m uvicorn app:app --host 127.0.0.1 --port 9000
 ```
 
-**Terminal 2 — Frontend dev server:**
-```bash
-cd ui
-npm install
-npm run dev
+**Terminal 2 · Portfolio**
+
+```powershell
+$fe = git rev-parse --show-toplevel
+Set-Location -LiteralPath $fe
+npm ci
+$env:VITE_CRAWLER_API = 'http://127.0.0.1:9000/api'
+$env:VITE_CRAWLER_WS = 'ws://127.0.0.1:9000/ws'
+npm run dev -- --host 127.0.0.1 --strictPort
 ```
 
-Mở trình duyệt tại `http://localhost:5173`.
+Các lần sau có thể bỏ bước tạo môi trường và cài thư viện nếu phụ thuộc chưa đổi. Đặt lại hai biến mỗi khi mở terminal mới hoặc lưu chúng trong `Portfolio/.env.local` theo cú pháp `KEY=value` rồi khởi động lại Vite.
 
-> **Production (1 server duy nhất):**
-> ```bash
-> cd ui && npm run build   # build React vào ui/dist/
-> python app.py            # FastAPI tự serve ui/dist/ tại http://localhost:8000
-> ```
+Mở [Phone Crawler](http://127.0.0.1:3000/projects/phone-crawler). Kiểm tra [thống kê](http://127.0.0.1:9000/api/stats) trả JSON và kết nối `/ws` trong DevTools. Dừng từng server bằng Ctrl+C.
+
+Bản backend local `c111bf8` dùng SQLite. Khi đổi máy, kiểm tra riêng `jobs.db`, `data/` và `config.json` trước khi chạy nếu cần giữ dữ liệu cũ. Dừng backend trước khi sao chép dữ liệu. Cấu hình PostgreSQL và token trong tài liệu triển khai chỉ áp dụng cho backend hỗ trợ chúng.
 
 ### Streamlit (legacy, vẫn dùng được)
 
