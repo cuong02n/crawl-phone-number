@@ -8,6 +8,7 @@ import threading
 import uuid
 from contextlib import asynccontextmanager
 
+import requests
 import pandas as pd
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
@@ -17,7 +18,8 @@ from pydantic import BaseModel
 
 sys.path.insert(0, os.path.dirname(__file__))
 
-from core.config import load_config, save_config
+from core.config import build_proxies, load_config, save_config
+from core.request_errors import ProxyConfigError, describe_error
 from core.viettel_auth import (
     async_fetch_viettel_credentials,
     load_session_cache,
@@ -358,7 +360,8 @@ def delete_viettel_session():
 @app.post("/api/viettel/auto-session")
 async def viettel_auto_session(no_proxy: bool = False):
     """Launch headless browser to auto-fetch Viettel credentials (with or without proxy)."""
-    import traceback
+    if not no_proxy:
+        _proxy_settings(load_config())
     try:
         creds = await async_fetch_viettel_credentials(no_proxy=no_proxy)
         return {
@@ -367,10 +370,8 @@ async def viettel_auto_session(no_proxy: bool = False):
             "proxy_session_id": creds["proxy_session_id"],
         }
     except Exception as e:
-        tb = traceback.format_exc()
-        print(f"[AUTO-SESSION ERROR] {type(e).__name__}: {e}\n{tb}", flush=True)
         status = 400 if isinstance(e, RuntimeError) else 500
-        raise HTTPException(status_code=status, detail=f"{type(e).__name__}: {e}")
+        raise HTTPException(status_code=status, detail=describe_error(e))
 
 
 @app.get("/api/viettel/auto-session/stream")
@@ -379,7 +380,6 @@ async def viettel_auto_session_stream(force: bool = False, no_proxy: bool = Fals
     With no_proxy=true, launches the browser directly (no proxy)."""
     import json as _json
     import concurrent.futures
-    import traceback as _tb
     from core.viettel_auth import _build_proxy_args, _fetch_credentials, save_session_cache
 
     queue: asyncio.Queue = asyncio.Queue()
@@ -407,9 +407,7 @@ async def viettel_auto_session_stream(force: bool = False, no_proxy: bool = Fals
                 proxy_server = proxy_user = proxy_pass = None
             else:
                 config = load_config()
-                if not config.get("proxy_dns", "").strip():
-                    await queue.put({"type": "error", "msg": "Chưa cấu hình proxy. Vào Settings trước."})
-                    return
+                build_proxies(config)
                 session_id, proxy_server, proxy_user, proxy_pass = _build_proxy_args(config)
                 await queue.put({"type": "step", "msg": f"🔑 Session ID: {session_id}"})
             with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
@@ -426,9 +424,7 @@ async def viettel_auto_session_stream(force: bool = False, no_proxy: bool = Fals
             await queue.put({"type": "step", "msg": f"💾 Session đã cache — dùng được {m}m nữa"})
             await queue.put({"type": "done", "result": result})
         except Exception as e:
-            print(f"[AUTO-SESSION STREAM ERROR] {type(e).__name__}: {e}", flush=True)
-            _tb.print_exc()
-            await queue.put({"type": "error", "msg": f"{type(e).__name__}: {e}"})
+            await queue.put({"type": "error", "msg": describe_error(e)})
 
     asyncio.create_task(run_bg())
 
@@ -450,6 +446,28 @@ async def viettel_auto_session_stream(force: bool = False, no_proxy: bool = Fals
     )
 
 
+def _proxy_settings(cfg: dict):
+    try:
+        return build_proxies(cfg, session_id=uuid.uuid4().hex[:8])
+    except ProxyConfigError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.post("/api/config/test")
+def test_proxy():
+    proxies = _proxy_settings(load_config())
+    try:
+        with requests.Session() as session:
+            session.trust_env = False
+            with session.get("https://example.com/", proxies=proxies, timeout=(5, 8),
+                             stream=True, allow_redirects=False) as response:
+                if not 200 <= response.status_code < 300:
+                    raise requests.HTTPError(response=response)
+                return {"status": response.status_code}
+    except requests.RequestException as exc:
+        raise HTTPException(502, describe_error(exc)) from exc
+
+
 @app.get("/api/config")
 def get_config():
     return load_config()
@@ -457,6 +475,8 @@ def get_config():
 
 @app.post("/api/config")
 def update_config(config: ProxyConfig):
+    if config.proxy_dns.strip():
+        _proxy_settings(config.model_dump())
     save_config(config.model_dump())
     return {"status": "ok"}
 
@@ -502,8 +522,8 @@ def create_job(body: CreateJobRequest):
     if body.network not in ("viettel", "vnpt", "vietnamobile"):
         raise HTTPException(400, "network must be 'viettel', 'vnpt' or 'vietnamobile'")
     needs_proxy = body.network != "vnpt" and not body.no_proxy
-    if needs_proxy and not load_config().get("proxy_dns", "").strip():
-        raise HTTPException(400, "Chưa cấu hình proxy. Vào Settings để nhập proxy trước khi chạy.")
+    if needs_proxy:
+        _proxy_settings(load_config())
     if body.network == "viettel" and not body.x_csrf_token.strip():
         raise HTTPException(400, "Viettel yêu cầu x-csrf-token.")
     if body.network == "viettel" and not body.cookie.strip():
@@ -560,6 +580,8 @@ def resume_job(job_id: str, body: ResumeJobRequest = ResumeJobRequest()):
         meta["no_proxy"] = body.no_proxy
     if body.token.strip():
         meta["token"] = body.token.strip()
+    if job["network"] != "vnpt" and not meta.get("no_proxy"):
+        _proxy_settings(load_config())
     store.set_meta(job_id, meta)
     _start(job_id, job["network"])
     return {"status": "resuming"}
@@ -582,6 +604,8 @@ def retry_job(job_id: str):
     job = store.get_job(job_id)
     if not job:
         raise HTTPException(404, "Job not found")
+    if job["network"] != "vnpt" and not store.get_meta(job_id).get("no_proxy"):
+        _proxy_settings(load_config())
     _start(job_id, job["network"], retry=True)
     return {"status": "retrying"}
 

@@ -178,12 +178,15 @@ class JobStore:
             )
             self.conn.commit()
 
-    def mark_failed(self, job_id: str, pattern: str):
+    def mark_failed(self, job_id: str, pattern: str, reason: str = ""):
         with self._db_lock:
             self.conn.execute(
                 "UPDATE queue SET status='failed' WHERE job_id=? AND pattern=? AND status='processing'",
                 (job_id, pattern),
             )
+            if reason:
+                self.conn.execute("UPDATE jobs SET fail_reason=? WHERE id=? AND status='running'",
+                                  (reason, job_id))
             self.conn.commit()
 
     def requeue_failed(self, job_id: str):

@@ -7,6 +7,7 @@ import time
 from abc import ABC, abstractmethod
 from datetime import datetime
 
+from .request_errors import describe_error
 from .job_store import JobStatus, JobStore
 
 
@@ -113,7 +114,7 @@ class BaseCrawler(ABC):
             else:
                 failed = self.store.get_progress(self.job_id)["failed"]
                 status = JobStatus.PARTIAL if failed else JobStatus.COMPLETED
-                self.store.set_status(self.job_id, status)
+                self.store.set_status(self.job_id, status, job["fail_reason"] if failed else "")
                 self.logger.info("Job %s %s, failed=%d", self.job_id, status.value, failed)
 
     def _spawn_worker(self, idx: int):
@@ -175,18 +176,27 @@ class BaseCrawler(ABC):
                 self._stop_event.set()
                 return
 
+    def _request_failed(self, pattern: str, exc: Exception):
+        network = self.store.get_job(self.job_id)["network"]
+        via = "proxy" if network != "vnpt" and not getattr(self, "_no_proxy", False) else "direct"
+        reason = f"{network} · {via} · {pattern[:60]} · {describe_error(exc)}"
+        self.logger.error("[T%s] %s", getattr(self._tl, "num", 1), reason)
+        self.store.mark_failed(self.job_id, pattern, reason)
+
     def _process(self, pattern: str):
         t = getattr(self._tl, 'num', 1)
         try:
             numbers = self.fetch(pattern)
         except SessionExpiredError as e:
-            self.logger.error(f"[T{t}] SESSION EXPIRED — dừng job: {e}")
-            self.store.set_status(self.job_id, JobStatus.FAILED, reason=str(e))
+            reason = describe_error(e.__cause__ or e)
+            if reason.startswith("SessionExpiredError"):
+                reason = "SESSION · Phiên Viettel không hợp lệ. Lấy lại cookie và CSRF."
+            self.logger.error("[T%s] %s", t, reason)
+            self.store.set_status(self.job_id, JobStatus.FAILED, reason=reason)
             self._stop_event.set()
             return
         except Exception as e:
-            self.logger.error(f"[T{t}] fetch failed pattern={pattern}: {e}")
-            self.store.mark_failed(self.job_id, pattern)
+            self._request_failed(pattern, e)
             return
 
         if len(numbers) < self.THRESHOLD:

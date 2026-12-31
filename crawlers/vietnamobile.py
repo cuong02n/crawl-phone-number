@@ -57,6 +57,7 @@ class VietnamobileCrawler(BaseCrawler):
     def _ensure_session(self):
         if not hasattr(self._tl, "session"):
             self._tl.session = requests.Session()
+            self._tl.session.trust_env = False
             self._tl.session.headers.update(_HEADERS)
             self._tl.proxy_sid = uuid.uuid4().hex[:8]
             self._tl.last_req  = 0.0
@@ -102,8 +103,7 @@ class VietnamobileCrawler(BaseCrawler):
         try:
             numbers = self._query(prefix)
         except Exception as e:
-            self.logger.error(f"[T{t}] fetch failed prefix={prefix!r}: {e}")
-            self.store.mark_failed(self.job_id, prefix)
+            self._request_failed(prefix, e)
             return
 
         got = len(numbers)

@@ -106,6 +106,7 @@ class ViettelCrawler(BaseCrawler):
     def _build_session(self) -> requests.Session:
         """Create a fresh requests.Session from the current credential template."""
         sess = requests.Session()
+        sess.trust_env = False
         sess.headers.update(_HEADERS)
         with self._creds_lock:
             csrf   = self._creds["x_csrf_token"]
@@ -223,7 +224,7 @@ class ViettelCrawler(BaseCrawler):
                 exc_name = type(e).__name__
                 self.logger.warning(
                     f"[T{self._tnum()}] {exc_name} attempt={attempt + 1}/{self._MAX_NET_RETRIES} "
-                    f"pattern={pattern}: {str(e)[:120]}"
+                    f"pattern={pattern}"
                 )
                 if attempt < self._MAX_NET_RETRIES - 1:
                     self._rotate_ip()

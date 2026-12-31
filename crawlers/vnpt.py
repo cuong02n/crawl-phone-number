@@ -47,8 +47,7 @@ class VNPTCrawler(BaseCrawler):
         try:
             numbers, total_items = self._query(prefix, search)
         except Exception as e:
-            self.logger.error(f"[T{t}] fetch failed prefix={prefix} search={search}: {e}")
-            self.store.mark_failed(self.job_id, encoded)
+            self._request_failed(encoded, e)
             return
 
         at_max_depth = len(search) >= MAX_SEARCH_DEPTH
@@ -72,7 +71,7 @@ class VNPTCrawler(BaseCrawler):
         resp.raise_for_status()
         data = resp.json()
         if str(data.get("errorCode")) != "0":
-            raise ValueError(f"API error: {data}")
+            raise ValueError(f"errorCode={data.get('errorCode')}")
         numbers = [item["so_tb"][2:] for item in data.get("data", [])]
         total = int(data.get("totalItems", 0))
         return numbers, total

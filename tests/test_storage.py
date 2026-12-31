@@ -1,5 +1,7 @@
 import tempfile
 import unittest
+import requests
+from core.request_errors import describe_error
 from pathlib import Path
 from unittest.mock import patch
 
@@ -47,17 +49,21 @@ class StorageTests(unittest.TestCase):
 
         def query(prefix, search):
             if prefix == "82":
-                raise ValueError("temporary failure")
+                raise requests.exceptions.ProxyError("407 Proxy Authentication Required secret")
             return ["001", "002", "002"], 3
 
         crawler._query = query
         crawler.run(threads=3)
         self.assertEqual(self.store.get_job(self.job)["status"], "completed_with_errors")
         self.assertEqual(self.store.get_progress(self.job)["failed"], 1)
+        reason = self.store.get_job(self.job)["fail_reason"]
+        self.assertIn("407", reason)
+        self.assertNotIn("secret", reason)
         self.store.requeue_failed(self.job)
         crawler._query = lambda *_: (["002", "003"], 2)
         crawler.run()
         self.assertEqual(self.store.get_job(self.job)["status"], "completed")
+        self.assertFalse(self.store.get_job(self.job)["fail_reason"])
         self.assertEqual(self.store.get_job(self.job)["total_saved"], 3)
         self.assertEqual([line.split(",")[0] for line in self.csv.read_text().splitlines()],
                          ["001", "002", "003"])
@@ -73,3 +79,31 @@ class StorageTests(unittest.TestCase):
             with self.assertRaises(app.HTTPException) as err:
                 app.create_job(app.CreateJobRequest(network="viettel"))
             self.assertEqual(err.exception.status_code, 400)
+
+    def test_diagnostics(self):
+        for error, label in [
+            (requests.Timeout("secret"), "TIMEOUT"),
+            (requests.ConnectionError("getaddrinfo failed secret"), "DNS"),
+            (requests.exceptions.SSLError("secret"), "TLS"),
+            (requests.exceptions.ProxyError("secret"), "PROXY_CONNECT"),
+            (ValueError("HTTP 429: secret"), "429"),
+            (ValueError("Non-JSON: secret"), "INVALID_JSON"),
+        ]:
+            self.assertIn(label, describe_error(error))
+            self.assertNotIn("secret", describe_error(error))
+
+    def test_proxy_check(self):
+        with patch.object(db, "JobStore", return_value=self.store):
+            import app
+        with patch.object(app, "load_config") as config, patch.object(app.requests, "Session") as session:
+            for dns, msg in [("", "PROXY_MISSING"), ("example:99999", "PROXY_ADDRESS")]:
+                config.return_value = {"proxy_dns": dns}
+                with self.assertRaises(app.HTTPException) as err:
+                    app.test_proxy()
+                self.assertIn(msg, err.exception.detail)
+            session.assert_not_called()
+            config.return_value = {"proxy_dns": "localhost:8888"}
+            session.return_value.__enter__.return_value.get.side_effect = requests.Timeout()
+            with self.assertRaises(app.HTTPException) as err:
+                app.test_proxy()
+            self.assertIn("TIMEOUT", err.exception.detail)

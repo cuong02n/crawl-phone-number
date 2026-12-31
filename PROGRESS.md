@@ -15,3 +15,7 @@ VNPT không dùng proxy cấu hình hoặc proxy môi trường. Đã kiểm tra
 ## 2026-12-31 — Đã đối chiếu cấu hình proxy
 
 Đọc Settings.jsx, Jobs.jsx, api.js, app.py và ba crawler. Settings lưu cấu hình riêng tại backend, VNPT bỏ qua proxy. Chưa thay đổi cấu hình thật. Tiếp theo kiểm tra Settings khi đổi backend.
+
+## 2026-12-31 — Đã xác minh chẩn đoán proxy và lỗi truy vấn
+
+Settings kiểm tra proxy đã lưu bằng POST /api/config/test tới example.com, nhận HTTP 200 với cấu hình hiện có. Giữ nguyên cấu hình và VNPT trực tiếp. Lỗi request gần nhất được lưu vào fail_reason và hiện trên thẻ job. Năm test backend qua, Portfolio build thành công. Chromium giả lập HTTP 407, PROXY_MISSING và TIMEOUT hiển thị đúng. Chưa chạy job diện rộng. Tiếp theo duyệt PR và triển khai cả hai repo cùng nhau.

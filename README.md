@@ -85,6 +85,12 @@ Mỗi job có một CSV. Khi ghi lần đầu mỗi lượt chạy, crawler lậ
 
 Chạy một backend trên mỗi bộ dữ liệu. Dừng backend trước khi sao chép `jobs.db`, `data/`, `logs/` và `config.json`. Giữ kín thông tin phiên. Khi mở DB, backend tạo bảng trước khi nâng cấp, chuẩn hóa đường dẫn theo tên job và đếm lại các dòng không trống trong CSV, kể cả dòng trùng cũ. SQLite lưu đường dẫn tương đối, API trả đường dẫn đầy đủ trên máy hiện tại. Nếu thiếu CSV và bộ đếm lớn hơn 0, khôi phục file trước khi resume. Job chưa lưu số có thể chưa có CSV. Explorer cũng hiển thị file không còn job trong DB.
 
+### Kiểm tra và đọc lỗi kết nối
+
+Trong Settings, lưu cấu hình rồi chọn **Kiểm tra proxy**. `POST /api/config/test` dùng cấu hình đã lưu trên backend để gọi HTTPS tới example.com, không khởi tạo job. HTTP 200 chỉ xác nhận phép thử này. Nếu API trả 502 kèm HTTP 407 thì proxy từ chối xác thực. Kiểm tra tên đăng nhập, mật khẩu và quyền sử dụng. Với PROXY_MISSING hoặc PROXY_ADDRESS, nhập lại host:port rồi lưu. DNS, TLS và TIMEOUT lần lượt chỉ lỗi phân giải tên, kết nối bảo mật và hết thời gian chờ.
+
+Trong Jobs, lỗi truy vấn gần nhất hiện trên thẻ job qua `fail_reason` (REST và WebSocket), kể cả khi job đang chạy hoặc kết thúc có lỗi. Xem log để đối chiếu các lần lỗi trước. HTTP 419 cần phiên mới, HTTP 429 cần dừng và chờ. Khi chọn dùng proxy mà cấu hình bị xóa, backend báo lỗi thay vì tự chuyển sang kết nối trực tiếp. VNPT không cần bước kiểm tra này.
+
 ### Cấu hình proxy cho Viettel và Vietnamobile
 
 Nếu IP bị chặn, điền thông tin proxy trước khi crawl:
