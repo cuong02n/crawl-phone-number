@@ -63,7 +63,7 @@ Mở trình duyệt tại `http://localhost:8501`.
 
 | Đường dẫn | Nội dung |
 |---|---|
-| `data/{network}_{job_id}.csv` | Số điện thoại crawl được, 1 số/dòng |
+| `data/{network}_{job_id}.csv` | CSV không tiêu đề. Bản Git c111bf8 ghi một số/dòng. Bản sửa local ngày 2026-12-31 ghi thêm thời gian sau dấu phẩy. |
 | `logs/{job_id}.log` | Log tiến trình của từng job |
 | `jobs.db` | SQLite lưu trạng thái toàn bộ job và queue |
 
@@ -71,7 +71,19 @@ Mở trình duyệt tại `http://localhost:8501`.
 
 ## Hướng dẫn sử dụng
 
-### 1. Cấu hình Proxy (sidebar trái)
+### 1. Điều kiện tạo job qua API
+
+- VNPT yêu cầu `proxy_dns` để qua bước tạo job. Hàm `VNPTCrawler._query` không gắn proxy từ config.json vào Session. Đừng giả định lưu lượng đi qua proxy này.
+- Viettel cần cookie, CSRF và loại thuê bao 2 hoặc 22. Vietnamobile cần token. Cả hai cần proxy DNS trừ khi chọn `no_proxy`.
+- VNPT tự mở rộng từ 5 đầu số. Một job trên giao diện có thể gửi nhiều truy vấn. Kiểm tra số pattern lỗi ngay cả khi trạng thái là completed.
+
+### Lưu dữ liệu và chuyển máy
+
+Mỗi lần lưu, `BaseCrawler._save` sắp xếp lô, ghi nối tiếp rồi tăng `total_saved`. Hàm này không loại trùng. Không có kết quả thì có thể chưa có CSV. SQLite giữ metadata và hàng đợi, gồm cả thông tin phiên. Bảo vệ bản sao lưu.
+
+Job mới dùng thư mục gốc backend hiện tại. Job cũ lưu đường dẫn tuyệt đối trong `jobs.output_file` và `jobs.log_file`. Sau khi chuyển máy, đối chiếu hai cột với file thực trước khi resume. Explorer quét trực tiếp thư mục data. Sao lưu trước khi chỉnh DB. Bản hiện tại có thể báo `no such table: jobs` trên DB trống do chạy ALTER trước CREATE. Giữ nguyên DB đang dùng.
+
+### Cấu hình proxy
 
 Nếu IP bị chặn, điền thông tin proxy trước khi crawl:
 
@@ -81,9 +93,9 @@ Username      : your_username
 Password      : your_password
 ```
 
-Nhấn **💾 Lưu**. Proxy được đọc mỗi lần gửi request, không cần khởi động lại crawler.
+Nhấn **💾 Lưu**. Kiểm tra điều kiện riêng theo nhà mạng ở trên.
 
-> Bỏ trống DNS nếu không dùng proxy.
+> Chỉ chọn chạy không proxy ở nhà mạng hỗ trợ.
 
 ---
 
