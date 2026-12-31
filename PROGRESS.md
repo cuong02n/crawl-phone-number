@@ -11,3 +11,7 @@ Hai truy vấn thật qua VNPTCrawler._query trả 0 và 32 số. Phát lại l�
 ## 2026-12-31 — Đã xác minh lưu trữ và VNPT trực tiếp
 
 VNPT không dùng proxy cấu hình hoặc proxy môi trường. Đã kiểm tra truy vấn thật 82:234 trả 32 số, đưa lô nhân đôi qua worker tạm lưu đúng 32. Ba test unittest qua cho DB trống, chuyển máy, API không proxy, đa luồng và retry. Jobs dùng đường dẫn tương đối, đọc lại CSV khi mở DB, chống ghi trùng theo job và phân biệt completed_with_errors. Backend python app.py tự reload đã di chuyển DB local. Kiểm tra integrity_check ok, metadata khác ngoài đường dẫn/bộ đếm và queue không thay đổi. CSV 3 job lần lượt 382737, 60172 và 5231820 dòng, log đều tồn tại. Bản trước chuyển đổi từ Git lưu tại Documents/crawl-phone-number-backups/jobs-before-20261231.db trên máy hiện tại. Không đưa DB vận hành vào commit này. Tiếp theo duyệt PR và kiểm thử giao diện với quyền quản trị nếu cần. Không chạy job toàn mạng.
+
+## 2026-12-31 — Đã đối chiếu cấu hình proxy
+
+Đọc Settings.jsx, Jobs.jsx, api.js, app.py và ba crawler. Settings lưu cấu hình riêng tại backend, VNPT bỏ qua proxy. Chưa thay đổi cấu hình thật. Tiếp theo kiểm tra Settings khi đổi backend.
