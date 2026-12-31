@@ -73,7 +73,13 @@ class StorageTests(unittest.TestCase):
             import app
         with patch.object(app, "store", self.store), patch.object(app, "_start") as start, \
                 patch.object(app, "load_config", return_value={}) as config:
-            result = app.create_job(app.CreateJobRequest(network="vnpt"))
+            self.store.set_status(self.job, db.JobStatus.COMPLETED)
+            body = app.CreateJobRequest(network="vnpt", update_from=self.job)
+            result = app.create_job(body)
+            self.assertEqual(self.store.get_meta(result["job_id"])["update_from"], self.job)
+            with self.assertRaises(app.HTTPException) as duplicate:
+                app.create_job(body)
+            self.assertEqual(duplicate.exception.status_code, 409)
             config.assert_not_called()
             start.assert_called_once_with(result["job_id"], "vnpt")
             with self.assertRaises(app.HTTPException) as err:

@@ -27,3 +27,7 @@ Kiểm tra trạng thái Phone Crawler. FE 3000 và API 9000 trả HTTP 200, tr�
 ## 2026-12-31 14:45 — Đã đối chiếu API và queue về chạy lại
 
 Ba job đã hoàn tất, không còn pattern chờ hoặc lỗi. Để cập nhật kho số, tạo job mới cùng phạm vi và giữ CSV cũ để so sánh. Chưa có đồng bộ giữa các lần chạy. Chưa khởi chạy lại. Bước tiếp theo nếu cần là đối chiếu từng cặp CSV cùng loại thuê bao.
+
+## 2026-12-31 — Đã xác minh cập nhật kho số trên Jobs
+
+Cập nhật dữ liệu tạo job riêng cùng phạm vi, có bước xác nhận. Kho inventory.db lưu lịch sử lần thấy, tự đối chiếu khi job hoàn tất đủ dữ liệu, hỗ trợ tra cứu và tải CSV theo nhóm. Mốc VNPT 5230092, Viettel trả trước 60172, trả sau 382432. Đã thử export 60172 số, lookup và kiểm tra form 390/1240 px với POST tạo job giả lập. 8 test backend và build Portfolio qua. Không chạy quét thật. Chỉ chuyển DB vận hành khi dừng backend. Tiếp theo duyệt PR và theo dõi đối chiếu sau lần quét thật đầu tiên.

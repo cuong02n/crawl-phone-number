@@ -39,6 +39,8 @@ def describe_error(exc: Exception) -> str:
         return "CONNECTION · Không kết nối được máy chủ. Kiểm tra mạng và dịch vụ đích."
     if "ec=1 " in text:
         return "RATE_LIMIT · Nhà mạng giới hạn tần suất. Dừng và thử lại sau."
+    if "incomplete vnpt" in text:
+        return "INCOMPLETE · VNPT trả thiếu hoặc lệch số lượng. Kiểm tra rồi thử lại."
     if "empty response" in text:
         return "EMPTY · Nhà mạng trả nội dung rỗng."
     if "non-json" in text or isinstance(exc, requests.exceptions.JSONDecodeError):

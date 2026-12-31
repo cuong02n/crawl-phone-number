@@ -17,3 +17,5 @@ ui/dist/
 # Runtime / secrets
 debug_viettel_result.txt
 _test_*.py
+
+/inventory.db*

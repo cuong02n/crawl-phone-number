@@ -1,0 +1,58 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import Mock
+
+from core.inventory import Inventory
+
+
+class InventoryTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.db = Inventory(self.root / "inventory.db")
+
+    def snapshot(self, seq, numbers, network="vnpt", meta="{}"):
+        path = self.root / f"{seq}.csv"
+        path.write_text("".join(f"{num},2026-01-01\n" for num in numbers))
+        return dict(id=str(seq), status="completed", network=network, updated_at=str(seq),
+                    pattern="all", meta=meta, output_file=path, total_saved=len(numbers))
+
+    def test_changes_and_return(self):
+        a, b, c = "821111111", "822222222", "823333333"
+        self.db.publish(self.snapshot(1, [a, a, b]))
+        self.db.publish(self.snapshot(2, [b, c]))
+        run = self.db.report()["runs"][0]
+        self.assertEqual([run[k] for k in ("total","added","retained","missing","returned")],
+                         [2, 1, 1, 1, 0])
+        self.assertFalse(self.db.lookup("0" + a)[0]["present"])
+        self.db.publish(self.snapshot(3, [a, b]))
+        run = self.db.report()["runs"][0]
+        self.assertEqual((run["returned"], run["added"], run["missing"]), (1, 0, 1))
+        for group, values in {"added": [], "returned": [a], "missing": [c], "retained": [b], "all": [a,b]}.items():
+            lines = "".join(self.db.export("3", group)).splitlines()
+            self.assertEqual(lines, ["phone"] + ["0" + num for num in values])
+        with self.assertRaises(ValueError):
+            list(self.db.export("2", "missing"))
+        hit = self.db.lookup(a)[0]
+        self.assertEqual((hit["first_seen"], hit["last_seen"], hit["present"]), ("1", "3", 1))
+
+    def test_partial_invalid_and_empty_preserve_baseline(self):
+        self.db.publish(self.snapshot(1, ["821111111"]))
+        store = Mock()
+        store.list_jobs.return_value = [self.snapshot(2, ["822222222"])]
+        store.get_progress.return_value = dict(done=1, failed=1, pending=0)
+        self.db.sync(store)
+        self.assertEqual(self.db.errors["2"], "INCOMPLETE")
+        for numbers in [[], ["invalid"]]:
+            with self.assertRaises(ValueError):
+                self.db.publish(self.snapshot(3, numbers))
+        self.assertTrue(self.db.lookup("821111111")[0]["present"])
+        self.assertEqual(len(self.db.report()["runs"]), 1)
+
+    def test_isolate_contract_types(self):
+        for i, kind in enumerate([2, 22], 1):
+            self.db.publish(self.snapshot(i, ["0911111111"], "viettel", '{"isdn_type":%d}' % kind))
+        self.assertEqual(len(self.db.lookup("0911111111")), 2)
+        self.assertTrue(all(r["baseline"] is None for r in self.db.report()["runs"]))

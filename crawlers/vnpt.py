@@ -53,6 +53,9 @@ class VNPTCrawler(BaseCrawler):
         at_max_depth = len(search) >= MAX_SEARCH_DEPTH
 
         if total_items < self.THRESHOLD or at_max_depth:
+            if len(numbers) != total_items:
+                self._request_failed(encoded, ValueError("Incomplete VNPT result"))
+                return
             saved = self._save(numbers)
             self.store.mark_done(self.job_id, encoded)
             self.logger.info(f"[T{t}] leaf prefix={prefix} search={search!r} saved={saved}")
@@ -72,8 +75,8 @@ class VNPTCrawler(BaseCrawler):
         data = resp.json()
         if str(data.get("errorCode")) != "0":
             raise ValueError(f"errorCode={data.get('errorCode')}")
-        numbers = [item["so_tb"][2:] for item in data.get("data", [])]
-        total = int(data.get("totalItems", 0))
+        numbers = [item["so_tb"][2:] for item in data["data"]]
+        total = int(data["totalItems"])
         return numbers, total
 
     def fetch(self, pattern: str) -> list[str]:

@@ -29,6 +29,7 @@ from core.viettel_auth import (
     SESSION_TTL,
 )
 from core.filters import PRESETS, resolve_preset
+from core.inventory import Inventory, scope
 from core.job_store import DATA_DIR, JobStatus, JobStore
 from crawlers.viettel import ViettelCrawler
 from crawlers.vnpt import VNPTCrawler
@@ -39,13 +40,29 @@ from crawlers.vietnamobile import VietnamobileCrawler
 _broadcast_task: asyncio.Task | None = None
 
 
+inventory = None
+
+
+async def _sync_inventory():
+    while True:
+        try:
+            await asyncio.to_thread(inventory.sync, store)
+        except Exception as exc:
+            print(f"Inventory sync failed: {type(exc).__name__}", flush=True)
+        await asyncio.sleep(5)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global _broadcast_task
+    global _broadcast_task, inventory
+    inventory = Inventory()
+    sync_task = asyncio.create_task(_sync_inventory())
     print("[WS] startup — creating broadcast task", flush=True)
     _broadcast_task = asyncio.create_task(_broadcast())
     print(f"[WS] broadcast task created: {_broadcast_task}", flush=True)
     yield
+    sync_task.cancel()
+    await asyncio.gather(sync_task, return_exceptions=True)
     if _broadcast_task:
         _broadcast_task.cancel()
         try:
@@ -282,6 +299,7 @@ def _pause(job_id: str):
 # ── Models ─────────────────────────────────────────────────────────────────────
 
 class CreateJobRequest(BaseModel):
+    update_from: str | None = None
     network: str
     pattern: str = "0?????????"
     x_csrf_token: str = ""
@@ -517,6 +535,43 @@ def list_jobs():
     ]
 
 
+@app.get("/api/inventory")
+def inventory_report():
+    return inventory.report()
+
+
+@app.get("/api/inventory/lookup")
+def lookup_phone(phone: str):
+    if not re.fullmatch(r"[0-9]{9,11}", phone):
+        raise HTTPException(400, "Nhập 9–11 chữ số.")
+    return inventory.lookup(phone)
+
+
+@app.get("/api/inventory/{job_id}/export/{group}")
+def export_inventory(job_id: str, group: str):
+    chunks = inventory.export(job_id, group)
+    try:
+        header = next(chunks)
+    except ValueError as exc:
+        if str(exc) == "STALE":
+            raise HTTPException(409, "Đã có lượt mới. Tải lại trang để xuất kho mới nhất.") from exc
+        raise HTTPException(404, "Không tìm thấy lượt quét hoặc nhóm số.") from exc
+
+    def stream():
+        try:
+            yield header
+            yield from chunks
+        finally:
+            chunks.close()
+
+    return StreamingResponse(stream(), media_type="text/csv", headers={
+        "Content-Disposition": f'attachment; filename="inventory_{job_id}_{group}.csv"'
+    })
+
+
+_create_lock = threading.Lock()
+
+
 @app.post("/api/jobs")
 def create_job(body: CreateJobRequest):
     if body.network not in ("viettel", "vnpt", "vietnamobile"):
@@ -551,8 +606,18 @@ def create_job(body: CreateJobRequest):
         seed = "all"
         meta = {}
     meta["threads"] = max(1, min(50, body.threads))
-    job_id = store.create_job(body.network, seed, meta)
-    _start(job_id, body.network)
+    with _create_lock:
+        key = scope({"network": body.network, "pattern": seed, "meta": json.dumps(meta)})
+        if body.update_from:
+            source = store.get_job(body.update_from)
+            if not source or source["status"] != "completed" or scope(source) != key:
+                raise HTTPException(409, "Phạm vi cập nhật không khớp job gốc.")
+            meta["update_from"] = source["id"]
+        if any(scope(j) == key and j["status"] in ("pending", "running", "paused")
+               for j in store.list_jobs()):
+            raise HTTPException(409, "Đã có job cùng phạm vi. Hãy tiếp tục job hiện tại.")
+        job_id = store.create_job(body.network, seed, meta)
+        _start(job_id, body.network)
     return {"job_id": job_id}
 
 

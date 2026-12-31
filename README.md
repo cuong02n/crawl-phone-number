@@ -73,9 +73,9 @@ Mở trình duyệt tại `http://localhost:8501`.
 
 ### 1. Điều kiện tạo job qua API
 
-- **VNPT luôn kết nối trực tiếp, không cần proxy.** Khi tạo job, chỉ gửi `network` và `threads`. Không kiểm tra DNS proxy hoặc đọc proxy từ biến môi trường cho VNPT. Giữ quy tắc này khi sửa API, form và crawler.
+- **VNPT luôn kết nối trực tiếp, không cần proxy.** Không gửi thông tin proxy. Không kiểm tra DNS proxy hoặc đọc proxy từ biến môi trường cho VNPT. Giữ quy tắc này khi sửa API, form và crawler.
 
-Trong Settings, nhấn Lưu để gửi `proxy_dns`, `username`, `password` và `proxy_mode` qua `POST /api/config`. Backend local lưu vào `config.json`. Khi tạo job qua `POST /api/jobs`, không gửi lại tài khoản proxy. Viettel và Vietnamobile dùng `no_proxy` để chọn chế độ và đọc cấu hình tại backend khi cần. VNPT chỉ gửi `network` và `threads`. Khi đổi máy chủ, kiểm tra cấu hình trên chính backend mới.
+Trong Settings, nhấn Lưu để gửi `proxy_dns`, `username`, `password` và `proxy_mode` qua `POST /api/config`. Backend local lưu vào `config.json`. Khi tạo job qua `POST /api/jobs`, không gửi lại tài khoản proxy. Viettel và Vietnamobile dùng `no_proxy` để chọn chế độ và đọc cấu hình tại backend khi cần. VNPT gửi `network`, `threads` và thêm `update_from` khi quét lại. Khi đổi máy chủ, kiểm tra cấu hình trên chính backend mới.
 - Viettel cần cookie, CSRF và loại thuê bao 2 hoặc 22. Vietnamobile cần token. Cả hai cần proxy DNS trừ khi chọn `no_proxy`.
 - VNPT tự mở rộng từ 5 đầu số. Một job trên giao diện có thể gửi nhiều truy vấn. Nếu còn pattern lỗi khi hết hàng đợi, trạng thái là `completed_with_errors`. Chọn Retry failed để thử lại các pattern lỗi.
 
@@ -143,7 +143,17 @@ Mỗi job hiển thị dưới dạng một expander trong phần **📋 Jobs**:
 | **🔁 Retry** | Reset các pattern bị lỗi về `pending` để crawl lại |
 | **🗑 Xóa** | Dừng và xóa toàn bộ job (không xóa file CSV đã xuất) |
 
-**Quét lại để cập nhật kho số** — Với job đã hoàn tất và không còn pattern chờ hoặc lỗi, tạo job mới cùng nhà mạng, loại thuê bao và phạm vi. Resume và Retry không quét lại phần đã hoàn thành. Mỗi lần tạo job có CSV riêng. So sánh cột số dưới dạng văn bản giữa hai lần quét để giữ số 0 đầu. Số vắng mặt trong lần mới chưa đủ để kết luận đã bán.
+### Cập nhật kho số từ Jobs
+
+1. Mở [Jobs](http://127.0.0.1:3000/projects/phone-crawler/jobs). Với quyền quản trị, chọn **Cập nhật dữ liệu** tại thẻ kho hoặc job đã xong. Thiếu quyền thì vào Settings.
+2. Kiểm tra phạm vi đã khóa, số luồng và phiên. VNPT luôn trực tiếp. Viettel cần phiên còn hiệu lực, Vietnamobile cần token. Chọn **Bắt đầu quét lại** để tạo job và CSV riêng. Resume tiếp tục phần dở, Retry xử lý phần lỗi.
+3. Theo dõi lịch sử quét. Kho cũ vẫn tra cứu được khi quét. Sau khi job hoàn tất, backend tự đối chiếu nền theo nhà mạng, loại thuê bao và pattern. Cùng phạm vi chỉ có một job chờ, đang chạy hoặc tạm dừng khi tạo mới.
+4. Mốc đầu dùng số riêng biệt. Các lượt sau so với mốc thành công gần nhất. **Mới** là chưa từng thấy, **Vẫn còn** có ở cả hai lượt, **Xuất hiện lại** từng thấy trước đó nhưng vắng ở lượt trước, **Không còn thấy** vắng ở lượt mới. Không suy ra số đã bán. Chọn nhóm có dữ liệu để tải CSV hoặc tải toàn bộ kho hiện tại. Cột phone nên nhập dạng văn bản. Số VNPT 9 chữ số được thêm 0 ở đầu trong kho.
+5. Tra cứu chính xác 9–11 chữ số để xem lần đầu và lần cuối thấy theo thời điểm hoàn thành job. Dashboard đếm dòng CSV của các job, có thể trùng giữa các lượt. Explorer giữ file gốc.
+
+Backend dùng `inventory.db` cùng cấp `jobs.db` (ví dụ `D:\CODE\crawl-phone-number\inventory.db`). Dừng backend trước khi chuyển cả hai DB, file WAL nếu có, data/, logs/ và config.json. Khi thiếu kho, backend dựng lại từ job completed còn trong jobs.db và CSV tương ứng. CSV không có job bị bỏ qua. Không xóa job nếu cần dựng lại lịch sử. Lượt lỗi, trống, thiếu file, sai định dạng hoặc chưa xử lý hết hàng đợi không thay thế kho. Khi đã sửa file lỗi, khởi động lại backend để thử nhập lại.
+
+API đọc gồm `GET /api/inventory`, `GET /api/inventory/lookup?phone=...` và `GET /api/inventory/{job_id}/export/{group}` cho lượt mới nhất của phạm vi (all, added, retained, returned, missing). Khi quét lại, `POST /api/jobs` có thêm `update_from` chứa ID job gốc.
 
 **Progress bar** hiển thị:
 - `done` — số pattern đã xử lý xong
@@ -227,6 +237,6 @@ PENDING → RUNNING → COMPLETED
 
 ## Lưu ý
 
-- `jobs.db`, `data/`, `logs/` đã được gitignore — không commit dữ liệu crawl lên git.
+- `inventory.db` nằm ngoài Git. Một số file vận hành cũ vẫn đang được Git theo dõi, kiểm tra danh sách staged trước khi commit.
 - Không xóa `jobs.db` khi đang có job chạy.
 - XSRF token trong Viettel crawler có thể hết hạn — cập nhật lại trong `crawlers/viettel.py` nếu gặp lỗi 401/403.
