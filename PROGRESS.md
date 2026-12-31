@@ -35,3 +35,7 @@ Cập nhật dữ liệu tạo job riêng cùng phạm vi, có bước xác nh�
 ## 2026-12-31 14:57 — Đã đối chiếu quy tắc giữ số với core/inventory.py và API
 
 Một job hoàn tất đủ dữ liệu là mốc để cập nhật. Hai lượt hợp lệ cùng phạm vi mới có chênh lệch. Kho hiện tại gồm số vẫn còn, mới và xuất hiện lại. Số vắng mặt giữ lịch sử. API xác nhận ba phạm vi chỉ có mốc đầu. Lần quét tiếp theo có thể tải nhóm Vẫn còn.
+
+## 2026-12-31 — Đã xác minh tách Kho số và Jobs
+
+Thay thế quyết định liên kết cập nhật với job trước đó. /projects/phone-crawler/inventory dùng API /api/inventory/refresh và /cancel, có tiến độ và lịch sử riêng trong inventory.db. Không tự đồng bộ từ Jobs. Giữ nguyên ba mốc đã nhập. Khi đổi máy phải mang theo inventory.db để giữ kho. Kiểm tra 10 test gồm hai chiều độc lập, dừng và lỗi, kiểm tra Chromium 390 px với POST giả lập. Chưa quét diện rộng. Tiếp theo duyệt PR hai repo.

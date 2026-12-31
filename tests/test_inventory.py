@@ -1,7 +1,8 @@
 import tempfile
+import time
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import patch
 
 from core.inventory import Inventory
 
@@ -40,11 +41,8 @@ class InventoryTests(unittest.TestCase):
 
     def test_partial_invalid_and_empty_preserve_baseline(self):
         self.db.publish(self.snapshot(1, ["821111111"]))
-        store = Mock()
-        store.list_jobs.return_value = [self.snapshot(2, ["822222222"])]
-        store.get_progress.return_value = dict(done=1, failed=1, pending=0)
-        self.db.sync(store)
-        self.assertEqual(self.db.errors["2"], "INCOMPLETE")
+        with self.assertRaises(ValueError):
+            self.db.publish(dict(self.snapshot(2, ["822222222"]), status="completed_with_errors"))
         for numbers in [[], ["invalid"]]:
             with self.assertRaises(ValueError):
                 self.db.publish(self.snapshot(3, numbers))
@@ -56,3 +54,32 @@ class InventoryTests(unittest.TestCase):
             self.db.publish(self.snapshot(i, ["0911111111"], "viettel", '{"isdn_type":%d}' % kind))
         self.assertEqual(len(self.db.lookup("0911111111")), 2)
         self.assertTrue(all(r["baseline"] is None for r in self.db.report()["runs"]))
+
+    def test_refresh_without_jobs(self):
+        from core.refresh import Refresh
+        from crawlers.vnpt import VNPTCrawler
+        from core.job_store import JobStore
+        service = Refresh(self.db)
+
+        def wait():
+            deadline = time.monotonic() + 5
+            while service.report()["active"] and time.monotonic() < deadline:
+                time.sleep(.04)
+            self.assertIsNone(service.report()["active"])
+
+        with patch.object(JobStore, "create_job", side_effect=AssertionError("must not create jobs")), \
+                patch.object(VNPTCrawler, "_query", return_value=(["821111111"], 1)):
+            self.assertTrue(service.start("vnpt:0:all", "vnpt", "all", {"threads": 2}))
+            wait()
+            self.assertIsNone(service.error)
+            self.assertEqual(self.db.report()["runs"][0]["total"], 1)
+        with patch.object(VNPTCrawler, "_query", side_effect=ValueError("bad response")):
+            service.start("vnpt:0:all", "vnpt", "all", {"threads": 1})
+            wait()
+            self.assertTrue(service.error)
+            self.assertEqual(len(self.db.report()["runs"]), 1)
+        with patch.object(VNPTCrawler, "_query", return_value=(["822222222"], 1)):
+            service.start("vnpt:0:all", "vnpt", "all", {"threads": 1})
+            self.assertTrue(service.cancel())
+            wait()
+            self.assertEqual(len(self.db.report()["runs"]), 1)

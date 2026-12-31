@@ -74,9 +74,8 @@ class StorageTests(unittest.TestCase):
         with patch.object(app, "store", self.store), patch.object(app, "_start") as start, \
                 patch.object(app, "load_config", return_value={}) as config:
             self.store.set_status(self.job, db.JobStatus.COMPLETED)
-            body = app.CreateJobRequest(network="vnpt", update_from=self.job)
+            body = app.CreateJobRequest(network="vnpt")
             result = app.create_job(body)
-            self.assertEqual(self.store.get_meta(result["job_id"])["update_from"], self.job)
             with self.assertRaises(app.HTTPException) as duplicate:
                 app.create_job(body)
             self.assertEqual(duplicate.exception.status_code, 409)
@@ -113,3 +112,22 @@ class StorageTests(unittest.TestCase):
             with self.assertRaises(app.HTTPException) as err:
                 app.test_proxy()
             self.assertIn("TIMEOUT", err.exception.detail)
+
+    def test_job_lifecycle_does_not_publish_inventory(self):
+        from core.inventory import Inventory
+        from core.refresh import Refresh
+        with patch.object(db, "JobStore", return_value=self.store):
+            import app
+        inv = Inventory(self.root / "inventory.db")
+        with patch.object(app, "store", self.store), patch.object(app, "inventory", inv), \
+                patch.object(app, "refresh", Refresh(inv)), patch.object(app, "_start"):
+            self.store.delete_job(self.job)
+            before = app.inventory_report()
+            jid = app.create_job(app.CreateJobRequest(network="vnpt"))["job_id"]
+            Path(self.store.get_output_file(jid)).write_text("821111111\n")
+            self.store.increment_saved(jid, 1)
+            self.store.mark_done(jid, self.store.pop_next(jid))
+            self.store.set_status(jid, db.JobStatus.COMPLETED)
+            self.assertEqual(app.inventory_report(), before)
+            app.delete_job(jid)
+            self.assertEqual(app.inventory_report(), before)

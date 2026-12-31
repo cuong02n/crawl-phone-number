@@ -1,17 +1,16 @@
-"""Rebuildable inventory. Each published run is one fully validated CSV snapshot."""
+"""Standalone inventory. Each published run is one fully validated CSV snapshot."""
 import json
 import os
 import sqlite3
-import threading
 from contextlib import closing
 
-from .job_store import ROOT_DIR
+ROOT_DIR = os.path.dirname(os.path.dirname(__file__))
 
 
-def scope(job):
-    meta = json.loads(job.get("meta") or "{}")
-    kind = meta.get("isdn_type", 2) if job["network"] == "viettel" else 0
-    return f"{job['network']}:{kind}:{job['pattern']}"
+def scope(snapshot):
+    meta = json.loads(snapshot.get("meta") or "{}")
+    kind = meta.get("isdn_type", 2) if snapshot["network"] == "viettel" else 0
+    return f"{snapshot['network']}:{kind}:{snapshot['pattern']}"
 
 
 def phone_key(value, network):
@@ -23,9 +22,6 @@ def phone_key(value, network):
 class Inventory:
     def __init__(self, path=None):
         self.path = path or os.path.join(ROOT_DIR, "inventory.db")
-        self.lock = threading.Lock()
-        self.active = None
-        self.errors = {}
         with closing(self.connect()) as db:
             db.executescript("""
                 PRAGMA journal_mode=WAL;
@@ -49,38 +45,20 @@ class Inventory:
 
     def report(self):
         with closing(self.connect()) as db:
-            rows = db.execute("SELECT * FROM runs ORDER BY seq DESC")
-            return {"runs": [dict(r) for r in rows], "active": self.active, "errors": self.errors.copy()}
+            # Keep the original on-disk column name for existing snapshots.
+            rows = db.execute("""SELECT seq, job AS revision, scope, stamp, baseline, total,
+                               added, retained, missing, returned FROM runs ORDER BY seq DESC""")
+            return {"runs": [dict(r) for r in rows]}
 
-    def sync(self, store):
-        with self.lock:
-            known = {row["job"] for row in self.report()["runs"]}
-            for job in sorted(store.list_jobs(), key=lambda j: j["updated_at"] or ""):
-                jid = job["id"]
-                if job["status"] != "completed" or jid in known or jid in self.errors:
-                    continue
-                self.active = jid
-                try:
-                    progress = store.get_progress(jid)
-                    if not progress["done"] or progress["pending"] or progress["failed"]:
-                        raise ValueError("INCOMPLETE")
-                    self.publish(job)
-                except ValueError as exc:
-                    self.errors[jid] = str(exc) if str(exc) in ("INCOMPLETE", "INVALID", "STALE") else "INVALID"
-                except (OSError, sqlite3.Error):
-                    self.errors[jid] = "STORAGE"
-                finally:
-                    self.active = None
-
-    def publish(self, job):
-        if job["status"] != "completed" or not job["total_saved"]:
+    def publish(self, snapshot):
+        if snapshot["status"] != "completed" or not snapshot["total_saved"]:
             raise ValueError("INCOMPLETE")
-        key = scope(job)
+        key = scope(snapshot)
         def rows():
-            with open(job["output_file"], encoding="utf-8-sig") as src:
+            with open(snapshot["output_file"], encoding="utf-8-sig") as src:
                 for line in src:
                     if line.strip():
-                        phone = phone_key(line.partition(",")[0].strip(), job["network"])
+                        phone = phone_key(line.partition(",")[0].strip(), snapshot["network"])
                         if not (phone.isascii() and phone.isdigit() and 9 <= len(phone) <= 11):
                             raise ValueError("INVALID")
                         yield (phone,)
@@ -88,14 +66,14 @@ class Inventory:
         with closing(self.connect()) as db, db:
             db.execute("CREATE TEMP TABLE batch(phone TEXT NOT NULL)")
             db.executemany("INSERT INTO batch VALUES (?)", rows())
-            if db.execute("SELECT count(*) FROM batch").fetchone()[0] != job["total_saved"]:
+            if db.execute("SELECT count(*) FROM batch").fetchone()[0] != snapshot["total_saved"]:
                 raise ValueError("INCOMPLETE")
             db.execute("CREATE INDEX temp.batch_phone ON batch(phone)")
             prev = db.execute("SELECT * FROM runs WHERE scope=? ORDER BY seq DESC LIMIT 1", (key,)).fetchone()
-            if prev and prev["stamp"] >= job["updated_at"]:
+            if prev and prev["stamp"] >= snapshot["updated_at"]:
                 raise ValueError("STALE")
             seq = db.execute("INSERT INTO runs(job,scope,stamp,baseline) VALUES(?,?,?,?)",
-                             (job["id"], key, job["updated_at"], prev and prev["job"])).lastrowid
+                             (snapshot["id"], key, snapshot["updated_at"], prev and prev["job"])).lastrowid
             db.execute("""
                 INSERT INTO phones(scope,phone,first,last)
                 SELECT ?,phone,?,? FROM batch WHERE 1 GROUP BY phone ORDER BY phone
@@ -118,7 +96,7 @@ class Inventory:
             for row in db.execute("SELECT DISTINCT scope FROM runs"):
                 key = row["scope"]
                 info = db.execute("""
-                    SELECT p.scope,p.phone,f.stamp first_seen,l.stamp last_seen,l.job last_job_id,
+                    SELECT p.scope,p.phone,f.stamp first_seen,l.stamp last_seen,l.job last_revision,
                            p.missing_since IS NULL present
                     FROM phones p JOIN runs f ON f.seq=p.first JOIN runs l ON l.seq=p.last
                     WHERE p.scope=? AND p.phone=?
@@ -127,11 +105,11 @@ class Inventory:
                     results.append(dict(info))
             return results
 
-    def export(self, job_id, group):
+    def export(self, revision, group):
         # A read transaction pins the same snapshot throughout a download.
         with closing(self.connect()) as db:
             db.execute("BEGIN")
-            run = db.execute("SELECT * FROM runs WHERE job=?", (job_id,)).fetchone()
+            run = db.execute("SELECT * FROM runs WHERE job=?", (revision,)).fetchone()
             if not run:
                 raise ValueError("UNKNOWN")
             latest = db.execute("SELECT max(seq) FROM runs WHERE scope=?", (run["scope"],)).fetchone()[0]

@@ -75,7 +75,7 @@ Mở trình duyệt tại `http://localhost:8501`.
 
 - **VNPT luôn kết nối trực tiếp, không cần proxy.** Không gửi thông tin proxy. Không kiểm tra DNS proxy hoặc đọc proxy từ biến môi trường cho VNPT. Giữ quy tắc này khi sửa API, form và crawler.
 
-Trong Settings, nhấn Lưu để gửi `proxy_dns`, `username`, `password` và `proxy_mode` qua `POST /api/config`. Backend local lưu vào `config.json`. Khi tạo job qua `POST /api/jobs`, không gửi lại tài khoản proxy. Viettel và Vietnamobile dùng `no_proxy` để chọn chế độ và đọc cấu hình tại backend khi cần. VNPT gửi `network`, `threads` và thêm `update_from` khi quét lại. Khi đổi máy chủ, kiểm tra cấu hình trên chính backend mới.
+Trong Settings, nhấn Lưu để gửi `proxy_dns`, `username`, `password` và `proxy_mode` qua `POST /api/config`. Backend local lưu vào `config.json`. Khi tạo job qua `POST /api/jobs`, không gửi lại tài khoản proxy. Viettel và Vietnamobile dùng `no_proxy` để chọn chế độ và đọc cấu hình tại backend khi cần. VNPT gửi `network`, `threads`. Khi đổi máy chủ, kiểm tra cấu hình trên chính backend mới.
 - Viettel cần cookie, CSRF và loại thuê bao 2 hoặc 22. Vietnamobile cần token. Cả hai cần proxy DNS trừ khi chọn `no_proxy`.
 - VNPT tự mở rộng từ 5 đầu số. Một job trên giao diện có thể gửi nhiều truy vấn. Nếu còn pattern lỗi khi hết hàng đợi, trạng thái là `completed_with_errors`. Chọn Retry failed để thử lại các pattern lỗi.
 
@@ -143,17 +143,18 @@ Mỗi job hiển thị dưới dạng một expander trong phần **📋 Jobs**:
 | **🔁 Retry** | Reset các pattern bị lỗi về `pending` để crawl lại |
 | **🗑 Xóa** | Dừng và xóa toàn bộ job (không xóa file CSV đã xuất) |
 
-### Cập nhật kho số từ Jobs
+### Cập nhật kho số độc lập
 
-1. Mở [Jobs](http://127.0.0.1:3000/projects/phone-crawler/jobs). Với quyền quản trị, chọn **Cập nhật dữ liệu** tại thẻ kho hoặc job đã xong. Thiếu quyền thì vào Settings.
-2. Kiểm tra phạm vi đã khóa, số luồng và phiên. VNPT luôn trực tiếp. Viettel cần phiên còn hiệu lực, Vietnamobile cần token. Chọn **Bắt đầu quét lại** để tạo job và CSV riêng. Resume tiếp tục phần dở, Retry xử lý phần lỗi.
-3. Theo dõi lịch sử quét. Kho cũ vẫn tra cứu được khi quét. Sau khi job hoàn tất, backend tự đối chiếu nền theo nhà mạng, loại thuê bao và pattern. Cùng phạm vi chỉ có một job chờ, đang chạy hoặc tạm dừng khi tạo mới.
-4. Mốc đầu dùng số riêng biệt. Các lượt sau so với mốc thành công gần nhất. **Mới** là chưa từng thấy, **Vẫn còn** có ở cả hai lượt, **Xuất hiện lại** từng thấy trước đó nhưng vắng ở lượt trước, **Không còn thấy** vắng ở lượt mới. Không suy ra số đã bán. Chọn nhóm có dữ liệu để tải CSV hoặc tải toàn bộ kho hiện tại. Cột phone nên nhập dạng văn bản. Số VNPT 9 chữ số được thêm 0 ở đầu trong kho.
-5. Tra cứu chính xác 9–11 chữ số để xem lần đầu và lần cuối thấy theo thời điểm hoàn thành job. Dashboard đếm dòng CSV của các job, có thể trùng giữa các lượt. Explorer giữ file gốc.
+**Kho số** và **Jobs** có chức năng, API và dữ liệu riêng. Tạo, chạy, thử lại hay xóa job không tác động đến kho. Cập nhật kho không tạo job, không đọc jobs.db và không cần CSV của Jobs.
 
-Backend dùng `inventory.db` cùng cấp `jobs.db` (ví dụ `D:\CODE\crawl-phone-number\inventory.db`). Dừng backend trước khi chuyển cả hai DB, file WAL nếu có, data/, logs/ và config.json. Khi thiếu kho, backend dựng lại từ job completed còn trong jobs.db và CSV tương ứng. CSV không có job bị bỏ qua. Không xóa job nếu cần dựng lại lịch sử. Lượt lỗi, trống, thiếu file, sai định dạng hoặc chưa xử lý hết hàng đợi không thay thế kho. Khi đã sửa file lỗi, khởi động lại backend để thử nhập lại.
+1. Mở [Kho số](http://127.0.0.1:3000/projects/phone-crawler/inventory). Với quyền quản trị, chọn **Cập nhật dữ liệu** trên một thẻ hoặc **Chọn kho cần cập nhật** để tạo mốc đầu ngay cả khi chưa từng chạy job.
+2. Kiểm tra nhà mạng, loại thuê bao và số luồng. VNPT kết nối trực tiếp. Viettel tự lấy phiên. Vietnamobile cần token. Nhấn **Bắt đầu cập nhật**.
+3. Theo dõi số đã nhận, số mẫu còn chờ và lỗi ngay trên Kho số. Mỗi backend chạy một lượt cập nhật kho tại một thời điểm. Khi dừng, lỗi, trống hoặc mất tiến trình, kho trước vẫn dùng được. Bắt đầu lại từ đầu nếu bị gián đoạn.
+4. Lịch sử chỉ so sánh các lượt cập nhật kho thành công cùng phạm vi. **Mới** là chưa từng thấy, **Vẫn còn** có trong cả hai lượt, **Xuất hiện lại** từng thấy trước đó nhưng vắng ở lượt trước, **Không còn thấy** vừa vắng ở lượt mới. Chưa thể suy ra số đã bán. Tải CSV theo nhóm hoặc toàn bộ lượt mới nhất. Tra cứu bằng 9–11 chữ số để xem lần đầu và lần cuối thấy theo thời điểm cập nhật. Số VNPT 9 chữ số được thêm 0 ở đầu.
 
-API đọc gồm `GET /api/inventory`, `GET /api/inventory/lookup?phone=...` và `GET /api/inventory/{job_id}/export/{group}` cho lượt mới nhất của phạm vi (all, added, retained, returned, missing). Khi quét lại, `POST /api/jobs` có thêm `update_from` chứa ID job gốc.
+Dữ liệu kho chỉ lưu trong `inventory.db` tại gốc backend (ví dụ `D:\CODE\crawl-phone-number\inventory.db`). Giữ ba mốc đã nhập trước khi tách chức năng. Khi đổi máy, dừng backend và sao chép inventory.db cùng file WAL nếu có. Thiếu file này thì kho khởi tạo trống, không tự nhập từ Jobs. Sao lưu riêng jobs.db, data/ và logs/ nếu cần giữ lịch sử job.
+
+API gồm `POST /api/inventory/refresh`, `POST /api/inventory/cancel`, `GET /api/inventory`, `GET /api/inventory/lookup?phone=...` và `GET /api/inventory/{revision}/export/{group}` cho nhóm all, added, retained, returned, missing.
 
 **Progress bar** hiển thị:
 - `done` — số pattern đã xử lý xong

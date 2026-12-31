@@ -89,7 +89,7 @@ archive/
 ```
 
 **Validation rules:**
-- **VNPT luôn kết nối trực tiếp, không cần proxy.** Khi quét lại gửi thêm `update_from` cùng `network` và `threads`. Không kiểm tra DNS proxy hoặc đọc proxy từ biến môi trường cho VNPT. Giữ quy tắc này khi sửa API, form và crawler.
+- **VNPT luôn kết nối trực tiếp, không cần proxy.** Gửi `network` và `threads`. Không kiểm tra DNS proxy hoặc đọc proxy từ biến môi trường cho VNPT. Giữ quy tắc này khi sửa API, form và crawler.
 - `x_csrf_token` and `cookie` are required for Viettel jobs
 
 `x_csrf_token` and `cookie` are stored in the `meta` JSON column of the `jobs` table so they survive pause/resume.
