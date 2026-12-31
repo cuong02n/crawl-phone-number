@@ -143,6 +143,8 @@ Mỗi job hiển thị dưới dạng một expander trong phần **📋 Jobs**:
 | **🔁 Retry** | Reset các pattern bị lỗi về `pending` để crawl lại |
 | **🗑 Xóa** | Dừng và xóa toàn bộ job (không xóa file CSV đã xuất) |
 
+**Quét lại để cập nhật kho số** — Với job đã hoàn tất và không còn pattern chờ hoặc lỗi, tạo job mới cùng nhà mạng, loại thuê bao và phạm vi. Resume và Retry không quét lại phần đã hoàn thành. Mỗi lần tạo job có CSV riêng. So sánh cột số dưới dạng văn bản giữa hai lần quét để giữ số 0 đầu. Số vắng mặt trong lần mới chưa đủ để kết luận đã bán.
+
 **Progress bar** hiển thị:
 - `done` — số pattern đã xử lý xong
 - `pending` — pattern còn trong queue

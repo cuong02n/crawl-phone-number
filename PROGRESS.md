@@ -23,3 +23,7 @@ Settings kiểm tra proxy đã lưu bằng POST /api/config/test tới example.c
 ## 2026-12-31 14:44 — Đã xác minh trạng thái
 
 Kiểm tra trạng thái Phone Crawler. FE 3000 và API 9000 trả HTTP 200, trình duyệt nhận dữ liệu WebSocket /ws. Không có job đang chạy. Có thể mở dashboard.
+
+## 2026-12-31 14:45 — Đã đối chiếu API và queue về chạy lại
+
+Ba job đã hoàn tất, không còn pattern chờ hoặc lỗi. Để cập nhật kho số, tạo job mới cùng phạm vi và giữ CSV cũ để so sánh. Chưa có đồng bộ giữa các lần chạy. Chưa khởi chạy lại. Bước tiếp theo nếu cần là đối chiếu từng cặp CSV cùng loại thuê bao.
