@@ -47,3 +47,7 @@ Tóm tắt 5 màn hình Dashboard, Kho số, Jobs, Explorer và Settings. Đã �
 ## 2026-12-31 18:30 — Đã xác minh chức năng chính
 
 Tóm tắt chức năng chính theo mục đích sử dụng. Cập nhật và tra cứu kho độc lập, crawl theo yêu cầu, lọc và tải CSV. Đã đối chiếu README. Không thay đổi chức năng. Tiếp theo kiểm tra khi có lượt cập nhật kho thực tế.
+
+## 2026-12-31 18:33 — Đã xác minh luồng cập nhật kho
+
+Giải thích cập nhật kho quét lại toàn bộ phạm vi đã chọn, đối chiếu dữ liệu tạm rồi ghi inventory.db khi thành công. Đã kiểm tra core/refresh.py và API, không có lượt đang chạy. Lượt mới chỉ bắt đầu khi người dùng chọn cập nhật.
