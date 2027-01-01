@@ -67,3 +67,7 @@ Giao diện local cho phép thao tác trực tiếp, không gửi Admin Token. G
 ## 2027-01-01 23:54 — Đã xác minh backend local
 
 Đã đổi python app.py sang 127.0.0.1:9000 đến khi xem xét SSO. Khởi động lại lúc không có tác vụ, netstat chỉ thấy loopback, API 200, giao diện nhận WebSocket và hiển thị 3 kho. Tóm tắt chức năng Kho số, Jobs, Explorer, Dashboard và Settings. Tiếp theo giữ chạy local cho đến khi có xác thực và phân quyền.
+
+## 2027-01-01 23:56 — Đã xác minh tài liệu và phạm vi PR
+
+Đồng bộ 5 màn hình, vận hành local 127.0.0.1, phân biệt Kho số với Jobs và tải CSV. 10 kiểm thử backend từ mã Git đạt, frontend build thành công với cảnh báo kích thước chunk. PR https://github.com/cuong02n/crawl-phone-number/pull/1 đã mở từ plan vào master. Tiếp theo chờ duyệt, chưa merge.

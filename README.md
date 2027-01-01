@@ -6,6 +6,20 @@ Công cụ tự động thu thập số điện thoại sim số đẹp từ Vie
 
 ---
 
+## Chọn chức năng
+
+| Bạn muốn làm gì? | Mở ở đâu? |
+|---|---|
+| Xem tiến độ, kết nối và tổng số dòng đã lưu qua các job | [Dashboard](http://127.0.0.1:3000/projects/phone-crawler) |
+| Cập nhật, tra cứu số, so sánh hai lượt thành công liên tiếp hoặc tải CSV theo nhóm | [Kho số](http://127.0.0.1:3000/projects/phone-crawler/inventory) |
+| Crawl riêng, xem log, tạm dừng, tiếp tục hoặc thử lại phần lỗi | [Jobs](http://127.0.0.1:3000/projects/phone-crawler/jobs) |
+| Lọc xem trước và tải file CSV gốc của job | [Explorer](http://127.0.0.1:3000/projects/phone-crawler/explorer) |
+| Lưu và kiểm tra proxy cho Viettel hoặc Vietnamobile | [Settings](http://127.0.0.1:3000/projects/phone-crawler/settings) |
+
+Kho số và Jobs hoạt động độc lập. Khi cập nhật kho, hệ thống quét lại toàn bộ phạm vi đã chọn. Nếu bị gián đoạn, kho cũ vẫn dùng được và lần cập nhật sau bắt đầu lại từ đầu. Chỉ Jobs hỗ trợ Resume.
+
+Bản local dùng FastAPI và SQLite. Chạy `python app.py` để mở backend tại `127.0.0.1:9000`. Giữ dịch vụ trên máy cá nhân trong thời gian chưa triển khai xác thực và phân quyền. Admin Token đã được bỏ khỏi giao diện. Cookie, CSRF và token nhà mạng vẫn áp dụng theo từng dịch vụ.
+
 ## Phone Crawler trên máy mới
 
 | Thành phần | Đường dẫn tính từ gốc repo | Ví dụ đường dẫn đầy đủ trên máy hiện tại |
@@ -49,7 +63,7 @@ Các lần sau có thể bỏ bước tạo môi trường và cài thư viện 
 
 Mở [Phone Crawler](http://127.0.0.1:3000/projects/phone-crawler). Kiểm tra [thống kê](http://127.0.0.1:9000/api/stats) trả JSON và kết nối `/ws` trong DevTools. Dừng từng server bằng Ctrl+C.
 
-Backend local dùng SQLite. Khi đổi máy, kiểm tra riêng `jobs.db`, `data/` và `config.json` trước khi chạy nếu cần giữ dữ liệu cũ. Dừng backend trước khi sao chép dữ liệu. Cấu hình PostgreSQL và token trong tài liệu triển khai chỉ áp dụng cho backend hỗ trợ chúng.
+Backend local dùng SQLite. Khi đổi máy, kiểm tra riêng `inventory.db`, `jobs.db`, `data/`, `logs/` và `config.json` trước khi chạy nếu cần giữ dữ liệu cũ. Dừng backend trước khi sao chép dữ liệu. Cấu hình PostgreSQL và token trong tài liệu triển khai chỉ áp dụng cho backend hỗ trợ chúng.
 
 ### Streamlit (legacy, vẫn dùng được)
 
@@ -145,6 +159,21 @@ Mỗi job hiển thị dưới dạng một expander trong phần **📋 Jobs**:
 | **🔁 Retry** | Reset các pattern bị lỗi về `pending` để crawl lại |
 | **🗑 Xóa** | Dừng và xóa toàn bộ job (không xóa file CSV đã xuất) |
 
+**Progress bar** hiển thị:
+- `done` — số pattern đã xử lý xong
+- `pending` — pattern còn trong queue
+- `failed` — pattern bị lỗi (có thể retry)
+
+**Log tail** hiển thị 40 dòng cuối của `logs/{job_id}.log` ngay trong expander.
+
+---
+
+### 4. Resume sau khi tắt chương trình
+
+Khi khởi động lại backend, các job đang chạy dở được tự động phát hiện và chuyển sang trạng thái `🟡 PAUSED`. Nhấn **▶ Resume** để tiếp tục.
+
+---
+
 ### Cập nhật kho số độc lập
 
 **Kho số** và **Jobs** có chức năng, API và dữ liệu riêng. Tạo, chạy, thử lại hay xóa job không tác động đến kho. Cập nhật kho không tạo job, không đọc jobs.db và không cần CSV của Jobs.
@@ -158,24 +187,9 @@ Dữ liệu kho chỉ lưu trong `inventory.db` tại gốc backend (ví dụ `D
 
 API gồm `POST /api/inventory/refresh`, `POST /api/inventory/cancel`, `GET /api/inventory`, `GET /api/inventory/lookup?phone=...` và `GET /api/inventory/{revision}/export/{group}` cho nhóm all, added, retained, returned, missing.
 
-**Progress bar** hiển thị:
-- `done` — số pattern đã xử lý xong
-- `pending` — pattern còn trong queue
-- `failed` — pattern bị lỗi (có thể retry)
-
-**Log tail** hiển thị 40 dòng cuối của `logs/{job_id}.log` ngay trong expander.
-
----
-
-### 4. Resume sau khi tắt chương trình
-
-Khi restart `dashboard.py`, các job đang chạy dở được tự động phát hiện và chuyển sang trạng thái `🟡 PAUSED`. Nhấn **▶ Resume** để tiếp tục — không mất dữ liệu.
-
----
-
 ### 5. Lọc số đẹp (Data Explorer)
 
-Mở expander **📊 Data Explorer** ở phần main:
+Mở [Explorer](http://127.0.0.1:3000/projects/phone-crawler/explorer).
 
 1. Chọn file CSV từ danh sách
 2. Chọn một hoặc nhiều bộ lọc:
@@ -192,8 +206,8 @@ Mở expander **📊 Data Explorer** ở phần main:
 | Sảnh tiến (≥4 số) | 090**1234**56 |
 | Toàn số chẵn | **0802468024** |
 
-3. Preview hiển thị tối đa 5.000 dòng
-4. Nhấn **📤 Xuất toàn bộ file** để lọc toàn bộ CSV (xử lý theo chunk, không giới hạn kích thước) — kết quả lưu vào `{tên_file}_filtered.csv`
+3. Kiểm tra số lượng và kết quả khớp trên giao diện.
+4. Nút tải xuống lấy CSV gốc đang chọn. Để tải riêng các nhóm biến động, vào Kho số.
 
 ---
 
@@ -233,7 +247,8 @@ Tham khảo `crawlers/viettel.py` (dùng wildcard `?`) hoặc `crawlers/vnpt.py`
 ```
 PENDING → RUNNING → COMPLETED
                   ↘ PAUSED   → RUNNING  (resume)
-                  ↘ FAILED   → PAUSED   (sau retry)
+                  ↘ COMPLETED_WITH_ERRORS → RUNNING (retry)
+                  ↘ FAILED → RUNNING (sau khi xử lý nguyên nhân)
 ```
 
 ---
@@ -242,4 +257,4 @@ PENDING → RUNNING → COMPLETED
 
 - `inventory.db` nằm ngoài Git. Một số file vận hành cũ vẫn đang được Git theo dõi, kiểm tra danh sách staged trước khi commit.
 - Không xóa `jobs.db` khi đang có job chạy.
-- XSRF token trong Viettel crawler có thể hết hạn — cập nhật lại trong `crawlers/viettel.py` nếu gặp lỗi 401/403.
+- XSRF token trong Viettel crawler có thể hết hạn — lấy lại phiên trong giao diện khi phiên hết hạn.
