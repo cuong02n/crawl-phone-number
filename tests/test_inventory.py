@@ -59,6 +59,9 @@ class InventoryTests(unittest.TestCase):
         from core.refresh import Refresh
         from crawlers.vnpt import VNPTCrawler
         from core.job_store import JobStore
+        root = patch("core.job_store.ROOT_DIR", str(self.root))
+        root.start()
+        self.addCleanup(root.stop)
         service = Refresh(self.db)
 
         def wait():

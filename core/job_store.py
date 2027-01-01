@@ -54,6 +54,7 @@ class JobStore:
 
             CREATE INDEX IF NOT EXISTS idx_queue_lookup
                 ON queue(job_id, status);
+            CREATE INDEX IF NOT EXISTS idx_queue_pattern ON queue(job_id, pattern);
         """)
         self.conn.commit()
 

@@ -178,7 +178,7 @@ class ViettelCrawler(BaseCrawler):
         if wait > 0:
             time.sleep(wait)
 
-        resp = self._tl.session.post(
+        resp = self._send(self._tl.session.post,
             self.API_URL,
             json={
                 "key_search": pattern, "page": 1, "page_size": 50,

@@ -66,7 +66,7 @@ class VNPTCrawler(BaseCrawler):
             self.logger.info(f"[T{t}] expand prefix={prefix} search={search!r} totalItems={total_items}")
 
     def _query(self, prefix: str, search: str) -> tuple[list[str], int]:
-        resp = self._session.get(
+        resp = self._send(self._session.get,
             API_URL,
             params={"prefix": f"84{prefix}", "search": f"{search}*" if search else "*"},
             timeout=10,

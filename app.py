@@ -5,6 +5,7 @@ import os
 import re
 import sys
 import threading
+import time
 import uuid
 from contextlib import asynccontextmanager
 
@@ -18,6 +19,7 @@ from pydantic import BaseModel
 
 sys.path.insert(0, os.path.dirname(__file__))
 
+from core import request_history
 from core.config import build_proxies, load_config, save_config
 from core.request_errors import ProxyConfigError, describe_error
 from core.viettel_auth import (
@@ -468,8 +470,22 @@ def _proxy_settings(cfg: dict):
         raise HTTPException(400, str(exc)) from exc
 
 
+@app.get("/api/failures")
+def list_failures(source: str = "", thread: str = "", q: str = "", offset: int = 0, limit: int = 10):
+    return request_history.page(source, thread, q, offset, limit)
+
+
+@app.get("/api/failures/{entry_id}")
+def failure_details(entry_id: int):
+    row = request_history.detail(entry_id)
+    if not row:
+        raise HTTPException(404, "Bản ghi đã hết hạn.")
+    return row
+
+
 @app.post("/api/config/test")
 def test_proxy():
+    started = time.monotonic()
     proxies = _proxy_settings(load_config())
     try:
         with requests.Session() as session:
@@ -477,9 +493,13 @@ def test_proxy():
             with session.get("https://example.com/", proxies=proxies, timeout=(5, 8),
                              stream=True, allow_redirects=False) as response:
                 if not 200 <= response.status_code < 300:
+                    response.content  # Read the failed response before the stream closes.
                     raise requests.HTTPError(response=response)
                 return {"status": response.status_code}
     except requests.RequestException as exc:
+        request_history.record("settings", "proxy", None, "test", describe_error(exc), "GET",
+                               "https://example.com/", round((time.monotonic()-started)*1000),
+                               getattr(exc, "response", None))
         raise HTTPException(502, describe_error(exc)) from exc
 
 

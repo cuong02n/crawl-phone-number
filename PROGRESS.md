@@ -75,3 +75,7 @@ Giao diện local cho phép thao tác trực tiếp, không gửi Admin Token. G
 ## 2027-01-02 00:04 — Đã xác minh truy cập giao diện local
 
 Hỏi cách mở giao diện. Đã kiểm tra http://127.0.0.1:3000/projects/phone-crawler và API cổng 9000 đều trả 200. Mở Dashboard trên cùng máy, chọn Kho số hoặc Jobs.
+
+## 2027-01-02 — Đã xác minh bảng yêu cầu và trạng thái sau thử lại
+
+Jobs có bảng log và lịch sử lỗi, chi tiết body giới hạn dung lượng trong request_history.db. Đọc trạng thái hiện tại từ jobs.db theo job và mẫu. 12 kiểm thử backend đạt, gồm thử lại giả lập thành công giữ body lỗi gốc. Frontend build đạt với cảnh báo chunk. Playwright kiểm tra log, chi tiết lỗi thật HTTP 200 / API -1 và chiều rộng 390 px. Đã tạm dừng an toàn và tiếp tục job VNPT 6b872522 với 50 luồng, giữ 167.369 dòng và 55.839 mẫu chờ khi khởi động lại. Tiếp theo theo dõi job, xem nguyên nhân trước khi chủ động thử lại mẫu lỗi. Chưa thử lại hàng loạt.

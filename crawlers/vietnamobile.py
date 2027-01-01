@@ -135,7 +135,7 @@ class VietnamobileCrawler(BaseCrawler):
         if wait > 0:
             time.sleep(wait)
 
-        resp = self._tl.session.post(
+        resp = self._send(self._tl.session.post,
             API_URL,
             params={"controller": "contact", "token": self._token},
             data={"action": "searchNum", "pattern": f"{prefix}*"},

@@ -258,3 +258,12 @@ PENDING → RUNNING → COMPLETED
 - `inventory.db` nằm ngoài Git. Một số file vận hành cũ vẫn đang được Git theo dõi, kiểm tra danh sách staged trước khi commit.
 - Không xóa `jobs.db` khi đang có job chạy.
 - XSRF token trong Viettel crawler có thể hết hạn — lấy lại phiên trong giao diện khi phiên hết hạn.
+
+## Theo dõi yêu cầu và thử lại mẫu lỗi
+
+Mở [Jobs](http://127.0.0.1:3000/projects/phone-crawler/jobs) trên máy chạy backend. **Log gần đây** hiển thị các dòng mới nhất theo luồng. **Lịch sử lỗi** cho phép chọn job, lọc theo luồng, mẫu hoặc mã lỗi và mở từng dòng để xem phản hồi. Dừng cuộn chỉ dừng cập nhật bảng. Trang đầu lịch sử tự làm mới mỗi 4 giây khi đang xem trực tiếp.
+
+- HTTP 200 vẫn có thể đi kèm lỗi nghiệp vụ như VNPT trả mã -1. Mã và nội dung gốc được giữ khi thử lại. Nhãn dưới mẫu phản ánh trạng thái mới nhất trong bảng queue của jobs.db. Lỗi ngoài job hoặc job đã xóa có thể thiếu nhãn.
+- Khi hết việc, job còn mẫu failed sẽ kết thúc ở completed_with_errors. Kiểm tra nguyên nhân rồi bấm **Thử lại mẫu lỗi** trên chính job đó. Backend chuyển mẫu failed sang pending, sau đó processing rồi done hoặc failed. Mẫu đã done được giữ nguyên. Không tự lặp sau khi kết thúc. Job có thể sinh thêm mẫu con. Thao tác này độc lập với cập nhật Kho số.
+- Số lần lỗi trong lịch sử có thể khác số mẫu cần thử lại. GET /api/failures trả danh sách, GET /api/failures/{id} trả chi tiết. Backend giữ tối đa 2.000 lần lỗi gần nhất trong request_history.db ở gốc backend. Nội dung văn bản được che một số dữ liệu nhạy cảm và giới hạn 16 KiB, bỏ qua phản hồi trên 512 KiB. Timeout có thể không có body. Không thể khôi phục body trước khi bật ghi lịch sử.
+- Khi đổi máy, dừng backend và sao chép thêm request_history.db nếu cần lịch sử, ví dụ từ D:/CODE/crawl-phone-number/request_history.db sang thư mục chứa app.py trên máy mới. Giữ file này riêng tư.

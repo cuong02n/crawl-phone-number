@@ -7,6 +7,7 @@ import time
 from abc import ABC, abstractmethod
 from datetime import datetime
 
+from . import request_history
 from .request_errors import describe_error
 from .job_store import JobStatus, JobStore
 
@@ -168,6 +169,9 @@ class BaseCrawler(ABC):
 
             spin_cycles = 0
             try:
+                self._tl.pattern = pattern
+                self._tl.request = None
+                self._tl.recorded = False
                 self._process(pattern)
             except Exception:
                 self.logger.exception("Could not process pattern %s", pattern)
@@ -176,11 +180,41 @@ class BaseCrawler(ABC):
                 self._stop_event.set()
                 return
 
+    def _send(self, send, url, **kwargs):
+        # One response per thread, reset before every attempt including retries.
+        self._tl.request = dict(method=getattr(send, "__name__", "request").upper(), url=url)
+        self._tl.recorded = False
+        started = time.monotonic()
+        try:
+            response = send(url, **kwargs)
+        except Exception as exc:
+            self._tl.request["duration"] = round((time.monotonic() - started) * 1000)
+            self._tl.request["response"] = getattr(exc, "response", None)
+            self._capture_failure(describe_error(exc))
+            raise
+        self._tl.request.update(response=response, duration=round((time.monotonic()-started)*1000))
+        if response.status_code >= 400:
+            self._capture_failure(describe_error(ValueError(f"HTTP {response.status_code}")))
+        return response
+
+    def _capture_failure(self, message, pattern=None):
+        if getattr(self._tl, "recorded", False):
+            return
+        self._tl.recorded = True
+        network = self.store.get_job(self.job_id)["network"]
+        source = self.job_id if isinstance(self.store, JobStore) else "inventory:" + self.job_id
+        self._tl.failure_id = request_history.record(source, network, getattr(self._tl, "num", 1),
+                               pattern or getattr(self._tl, "pattern", ""), message,
+                               **(getattr(self._tl, "request", None) or {}))
+
     def _request_failed(self, pattern: str, exc: Exception):
         network = self.store.get_job(self.job_id)["network"]
         via = "proxy" if network != "vnpt" and not getattr(self, "_no_proxy", False) else "direct"
         reason = f"{network} · {via} · {pattern[:60]} · {describe_error(exc)}"
-        self.logger.error("[T%s] %s", getattr(self._tl, "num", 1), reason)
+        self._capture_failure(describe_error(exc), pattern)
+        ref = getattr(self._tl, "failure_id", None)
+        self.logger.error("[T%s] %s%s", getattr(self._tl, "num", 1), reason,
+                          f" [failure:{ref}]" if ref else "")
         self.store.mark_failed(self.job_id, pattern, reason)
 
     def _process(self, pattern: str):
@@ -191,7 +225,9 @@ class BaseCrawler(ABC):
             reason = describe_error(e.__cause__ or e)
             if reason.startswith("SessionExpiredError"):
                 reason = "SESSION · Phiên Viettel không hợp lệ. Lấy lại cookie và CSRF."
-            self.logger.error("[T%s] %s", t, reason)
+            self._capture_failure(reason, pattern)
+            ref = getattr(self._tl, "failure_id", None)
+            self.logger.error("[T%s] %s%s", t, reason, f" [failure:{ref}]" if ref else "")
             self.store.set_status(self.job_id, JobStatus.FAILED, reason=reason)
             self._stop_event.set()
             return
