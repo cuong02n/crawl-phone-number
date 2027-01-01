@@ -149,7 +149,7 @@ Mỗi job hiển thị dưới dạng một expander trong phần **📋 Jobs**:
 
 **Kho số** và **Jobs** có chức năng, API và dữ liệu riêng. Tạo, chạy, thử lại hay xóa job không tác động đến kho. Cập nhật kho không tạo job, không đọc jobs.db và không cần CSV của Jobs.
 
-1. Mở [Kho số](http://127.0.0.1:3000/projects/phone-crawler/inventory). Với quyền quản trị, chọn **Cập nhật dữ liệu** trên một thẻ hoặc **Chọn kho cần cập nhật** để tạo mốc đầu ngay cả khi chưa từng chạy job.
+1. Mở [Kho số](http://127.0.0.1:3000/projects/phone-crawler/inventory). Chọn **Cập nhật dữ liệu** trên một thẻ hoặc **Chọn kho cần cập nhật** để tạo mốc đầu ngay cả khi chưa từng chạy job.
 2. Kiểm tra nhà mạng, loại thuê bao và số luồng. VNPT kết nối trực tiếp. Viettel tự lấy phiên. Vietnamobile cần token. Nhấn **Bắt đầu cập nhật**.
 3. Theo dõi số đã nhận, số mẫu còn chờ và lỗi ngay trên Kho số. Mỗi backend chạy một lượt cập nhật kho tại một thời điểm. Khi dừng, lỗi, trống hoặc mất tiến trình, kho trước vẫn dùng được. Bắt đầu lại từ đầu nếu bị gián đoạn.
 4. Lịch sử chỉ so sánh các lượt cập nhật kho thành công cùng phạm vi. **Mới** là chưa từng thấy, **Vẫn còn** có trong cả hai lượt, **Xuất hiện lại** từng thấy trước đó nhưng vắng ở lượt trước, **Không còn thấy** vừa vắng ở lượt mới. Chưa thể suy ra số đã bán. Tải CSV theo nhóm hoặc toàn bộ lượt mới nhất. Tra cứu bằng 9–11 chữ số để xem lần đầu và lần cuối thấy theo thời điểm cập nhật. Số VNPT 9 chữ số được thêm 0 ở đầu.

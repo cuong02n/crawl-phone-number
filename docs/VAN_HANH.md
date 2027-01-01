@@ -22,7 +22,7 @@ $env:VITE_CRAWLER_WS = 'ws://127.0.0.1:9000/ws'
 npm run dev -- --host 127.0.0.1 --strictPort
 ```
 
-Giữ hai terminal mở. Dùng cùng địa chỉ 127.0.0.1 để trình duyệt nhớ cài đặt. Trong [Settings](http://127.0.0.1:3000/projects/phone-crawler/settings), lưu token quản trị để hiện điều khiển. Bản local hiện chỉ kiểm tra ô token có giá trị ở giao diện. Backend local chưa xác thực token, chỉ nên mở trên máy cá nhân.
+Giữ hai terminal mở. Bản local tạm bỏ Admin Token, có thể thao tác trực tiếp trong Kho số, Jobs và Settings. Phiên Viettel và token Vietnamobile vẫn cần theo yêu cầu của nhà mạng. Chỉ chạy API trên 127.0.0.1 và không công khai dịch vụ khi chưa xác thực người dùng.
 
 ## Cập nhật kho định kỳ
 

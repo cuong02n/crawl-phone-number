@@ -59,3 +59,7 @@ Giải thích cập nhật kho quét lại toàn bộ phạm vi đã chọn, đ�
 ## 2027-01-01 23:21 — Đề xuất kiến trúc xác thực, chưa triển khai
 
 Đánh giá dịch vụ đăng nhập chung. Đề xuất Keycloak tự vận hành với Google, quyền theo hành động do từng backend kiểm tra. Admin token hiện chỉ điều khiển UI local. Đã cài Authlib 1.10.0 vào Python hiện tại để khảo sát, chưa chuyển cơ chế đăng nhập. Tiếp theo chốt mô hình, OAuth client và danh sách người dùng.
+
+## 2027-01-01 23:44 — Đã xác minh bỏ Admin Token tạm thời
+
+Giao diện local cho phép thao tác trực tiếp, không gửi Admin Token. Giữ thông tin xác thực nhà mạng. Build Portfolio và thử Chromium không token trên Settings, Jobs, Kho số đều đạt, giả lập POST. Chưa triển khai OAuth/OIDC hay SSO. Dùng local, bổ sung xác thực và phân quyền backend trước khi chia sẻ dịch vụ.
