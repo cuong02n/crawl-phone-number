@@ -1,5 +1,7 @@
 # Sim Crawler Dashboard
 
+[Hướng dẫn sử dụng và vận hành trên Windows](docs/VAN_HANH.md)
+
 Công cụ tự động thu thập số điện thoại sim số đẹp từ Viettel và VNPT, kết hợp dashboard quản lý job và bộ lọc số đẹp.
 
 ---

@@ -51,3 +51,7 @@ Tóm tắt chức năng chính theo mục đích sử dụng. Cập nhật và t
 ## 2026-12-31 18:33 — Đã xác minh luồng cập nhật kho
 
 Giải thích cập nhật kho quét lại toàn bộ phạm vi đã chọn, đối chiếu dữ liệu tạm rồi ghi inventory.db khi thành công. Đã kiểm tra core/refresh.py và API, không có lượt đang chạy. Lượt mới chỉ bắt đầu khi người dùng chọn cập nhật.
+
+## 2027-01-01 23:18 — Đã xác minh hướng dẫn vận hành
+
+Đã viết docs/VAN_HANH.md về mở ứng dụng, cập nhật kho độc lập, thao tác Jobs, xử lý lỗi và chuyển máy. Backend 9000 hoạt động, khởi động lại FE 3000 và xác nhận HTTP 200. Chưa chạy cập nhật. Tiếp theo chọn kho cần cập nhật khi có nhu cầu.
