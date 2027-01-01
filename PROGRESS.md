@@ -71,3 +71,7 @@ Giao diện local cho phép thao tác trực tiếp, không gửi Admin Token. G
 ## 2027-01-01 23:56 — Đã xác minh tài liệu và phạm vi PR
 
 Đồng bộ 5 màn hình, vận hành local 127.0.0.1, phân biệt Kho số với Jobs và tải CSV. 10 kiểm thử backend từ mã Git đạt, frontend build thành công với cảnh báo kích thước chunk. PR https://github.com/cuong02n/crawl-phone-number/pull/1 đã mở từ plan vào master. Tiếp theo chờ duyệt, chưa merge.
+
+## 2027-01-02 00:04 — Đã xác minh truy cập giao diện local
+
+Hỏi cách mở giao diện. Đã kiểm tra http://127.0.0.1:3000/projects/phone-crawler và API cổng 9000 đều trả 200. Mở Dashboard trên cùng máy, chọn Kho số hoặc Jobs.
