@@ -55,3 +55,7 @@ Giải thích cập nhật kho quét lại toàn bộ phạm vi đã chọn, đ�
 ## 2027-01-01 23:18 — Đã xác minh hướng dẫn vận hành
 
 Đã viết docs/VAN_HANH.md về mở ứng dụng, cập nhật kho độc lập, thao tác Jobs, xử lý lỗi và chuyển máy. Backend 9000 hoạt động, khởi động lại FE 3000 và xác nhận HTTP 200. Chưa chạy cập nhật. Tiếp theo chọn kho cần cập nhật khi có nhu cầu.
+
+## 2027-01-01 23:21 — Đề xuất kiến trúc xác thực, chưa triển khai
+
+Đánh giá dịch vụ đăng nhập chung. Đề xuất Keycloak tự vận hành với Google, quyền theo hành động do từng backend kiểm tra. Admin token hiện chỉ điều khiển UI local. Đã cài Authlib 1.10.0 vào Python hiện tại để khảo sát, chưa chuyển cơ chế đăng nhập. Tiếp theo chốt mô hình, OAuth client và danh sách người dùng.
