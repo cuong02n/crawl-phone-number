@@ -6,6 +6,8 @@ Thử mở [Kho số](http://127.0.0.1:3000/projects/phone-crawler/inventory) v�
 
 **PowerShell 1 · Backend**
 
+Lệnh `python app.py` cũng chỉ nghe trên `127.0.0.1:9000`, có tự tải lại khi sửa mã. Giữ giới hạn máy cục bộ trong khi chưa có SSO. Dùng lệnh dưới đây để chạy ổn định khi quét dài.
+
 ```powershell
 Set-Location -LiteralPath 'D:\CODE\crawl-phone-number'
 python -m uvicorn app:app --host 127.0.0.1 --port 9000

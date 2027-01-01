@@ -63,3 +63,7 @@ Giải thích cập nhật kho quét lại toàn bộ phạm vi đã chọn, đ�
 ## 2027-01-01 23:44 — Đã xác minh bỏ Admin Token tạm thời
 
 Giao diện local cho phép thao tác trực tiếp, không gửi Admin Token. Giữ thông tin xác thực nhà mạng. Build Portfolio và thử Chromium không token trên Settings, Jobs, Kho số đều đạt, giả lập POST. Chưa triển khai OAuth/OIDC hay SSO. Dùng local, bổ sung xác thực và phân quyền backend trước khi chia sẻ dịch vụ.
+
+## 2027-01-01 23:54 — Đã xác minh backend local
+
+Đã đổi python app.py sang 127.0.0.1:9000 đến khi xem xét SSO. Khởi động lại lúc không có tác vụ, netstat chỉ thấy loopback, API 200, giao diện nhận WebSocket và hiển thị 3 kho. Tóm tắt chức năng Kho số, Jobs, Explorer, Dashboard và Settings. Tiếp theo giữ chạy local cho đến khi có xác thực và phân quyền.
