@@ -240,6 +240,10 @@ class BaseCrawler(ABC):
             self._request_failed(pattern, e)
             return
 
+        self._accept_result(pattern, numbers)
+
+    def _accept_result(self, pattern: str, numbers: list[str]):
+        t = getattr(self._tl, "num", 1)
         if len(numbers) < self.THRESHOLD:
             saved = self._save(numbers)
             self.store.mark_done(self.job_id, pattern)

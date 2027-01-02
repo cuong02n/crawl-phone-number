@@ -1,5 +1,7 @@
 # Vận hành Phone Crawler trên Windows
 
+**Jobs Viettel** · [Hướng dẫn V2 và cách quay lại V1](viettel-v2.md). Giao diện mặc định V2 cho job mới. Tài liệu về cookie và Laravel chỉ áp dụng cho V1. Cập nhật Kho số vẫn dùng luồng riêng V1.
+
 ## Chạy cả Phone Crawler bằng một lệnh
 
 Tại thư mục gốc Portfolio, chạy `npm run crawler`. Từ bất kỳ thư mục PowerShell nào trên máy hiện tại, dùng `npm --prefix "D:/CODE/Portfolio" run crawler`.
@@ -36,7 +38,7 @@ Giữ hai terminal mở. Bản local tạm bỏ Admin Token, có thể thao tác
 ## Cập nhật kho định kỳ
 
 1. Vào [Kho số](http://127.0.0.1:3000/projects/phone-crawler/inventory), ghi nhận mốc thời gian và số lượng trên thẻ. Chọn **Cập nhật dữ liệu**. Nếu chưa có thẻ, dùng **Chọn kho cần cập nhật**.
-2. Chọn đúng nhà mạng và loại thuê bao. VNPT dùng kết nối trực tiếp. Viettel tự lấy phiên. Vietnamobile cần token nhà mạng. Khi dùng proxy, lưu và kiểm tra trong Settings trước.
+2. Chọn đúng nhà mạng và loại thuê bao. VNPT dùng kết nối trực tiếp. Viettel V1 thử lấy phiên. Vietnamobile cần token nhà mạng. Khi dùng proxy, lưu và kiểm tra trong Settings trước.
 3. Bắt đầu với 1 luồng. Nhấn **Bắt đầu cập nhật** để quét toàn bộ phạm vi. Mỗi lần chỉ cập nhật một kho. Không cần tạo job. Không có lịch chạy tự động.
 4. Theo dõi số mẫu chờ, số đã nhận và lỗi. Có thể đóng tab và quay lại khi backend còn chạy. Tránh để máy ngủ. Nếu cần hủy, chọn **Dừng cập nhật** trước giai đoạn đối chiếu. Lượt dừng, lỗi hoặc trống giữ nguyên kho trước, lần sau phải chạy từ đầu.
 5. Xác nhận thành công bằng mốc mới trong **Lịch sử cập nhật**. Chọn **Tải CSV** để lấy toàn bộ kho hoặc chọn nhóm có số liệu để tải riêng. Nhập cột phone dưới dạng văn bản để giữ số 0 đầu. Số không còn thấy chưa chắc đã bán.
@@ -57,7 +59,7 @@ Khi truy vấn một mẫu lỗi, job đưa mẫu đó xuống cuối hàng đ�
 - Cột queue.retry_count trong jobs.db ghi số lượt đã xếp lại. Mẫu chờ thử lại vẫn thuộc pending, không tăng tổng mẫu. Tạm dừng và khởi động lại giữ bộ đếm. Xem trạng thái và lượt thử hiện tại trong Jobs → Chi tiết → Lịch sử lỗi.
 - Dữ liệu cũ giữ nguyên, không tự chạy lại job đã kết thúc. Bấm Thử lại mẫu lỗi để mở một chu kỳ mới cho các mẫu failed, đặt lại bộ đếm của riêng chúng. Kho số dùng hàng đợi độc lập và không áp dụng quy tắc này.
 
-## Chẩn đoán phiên Viettel
+## Chẩn đoán phiên Viettel V1
 
 Nếu Chromium tải trang xong nhưng không tạo được phiên, xem mã HTTP và dòng lỗi cuối trong Jobs. Đóng trình duyệt chỉ là bước dọn tài nguyên. Dòng báo phiên đã lưu mới xác nhận backend đã lưu phiên.
 

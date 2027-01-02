@@ -1,5 +1,7 @@
 # Sim Crawler Dashboard
 
+**Jobs Viettel** · [Hướng dẫn V2 và cách quay lại V1](docs/viettel-v2.md). Giao diện mặc định V2 cho job mới. Tài liệu về cookie và Laravel chỉ áp dụng cho V1. Cập nhật Kho số vẫn dùng luồng riêng V1.
+
 ## Chạy cả Phone Crawler bằng một lệnh
 
 Tại thư mục gốc Portfolio, chạy `npm run crawler`. Từ bất kỳ thư mục PowerShell nào trên máy hiện tại, dùng `npm --prefix "D:/CODE/Portfolio" run crawler`.
@@ -99,7 +101,7 @@ Mở trình duyệt tại `http://localhost:8501`.
 - **VNPT luôn kết nối trực tiếp, không cần proxy.** Không gửi thông tin proxy. Không kiểm tra DNS proxy hoặc đọc proxy từ biến môi trường cho VNPT. Giữ quy tắc này khi sửa API, form và crawler.
 
 Trong Settings, nhấn Lưu để gửi `proxy_dns`, `username`, `password` và `proxy_mode` qua `POST /api/config`. Backend local lưu vào `config.json`. Khi tạo job qua `POST /api/jobs`, không gửi lại tài khoản proxy. Viettel và Vietnamobile dùng `no_proxy` để chọn chế độ và đọc cấu hình tại backend khi cần. VNPT gửi `network`, `threads`. Khi đổi máy chủ, kiểm tra cấu hình trên chính backend mới.
-- Viettel cần cookie, CSRF và loại thuê bao 2 hoặc 22. Vietnamobile cần token. Cả hai cần proxy DNS trừ khi chọn `no_proxy`.
+- Viettel V1 cần cookie, CSRF và loại thuê bao 2 hoặc 22. Vietnamobile cần token. Cả hai cần proxy DNS trừ khi chọn `no_proxy`.
 - VNPT tự mở rộng từ 5 đầu số. Một job trên giao diện có thể gửi nhiều truy vấn. Nếu còn pattern lỗi khi hết hàng đợi, trạng thái là `completed_with_errors`. Chọn Retry failed để thử lại các pattern lỗi.
 
 ### Lưu dữ liệu và chuyển máy
@@ -132,7 +134,7 @@ Nhấn **💾 Lưu**. Kiểm tra điều kiện riêng theo nhà mạng ở trê
 
 ### 2. Tạo Job crawl mới
 
-**Viettel:**
+**Viettel V1:**
 
 1. Chọn nhà mạng: `viettel`
 2. Nhập pattern, dùng `?` làm wildcard:
@@ -186,7 +188,7 @@ Khi khởi động lại backend, các job đang chạy dở được tự độ
 **Kho số** và **Jobs** có chức năng, API và dữ liệu riêng. Tạo, chạy, thử lại hay xóa job không tác động đến kho. Cập nhật kho không tạo job, không đọc jobs.db và không cần CSV của Jobs.
 
 1. Mở [Kho số](http://127.0.0.1:3000/projects/phone-crawler/inventory). Chọn **Cập nhật dữ liệu** trên một thẻ hoặc **Chọn kho cần cập nhật** để tạo mốc đầu ngay cả khi chưa từng chạy job.
-2. Kiểm tra nhà mạng, loại thuê bao và số luồng. VNPT kết nối trực tiếp. Viettel tự lấy phiên. Vietnamobile cần token. Nhấn **Bắt đầu cập nhật**.
+2. Kiểm tra nhà mạng, loại thuê bao và số luồng. VNPT kết nối trực tiếp. Viettel V1 thử lấy phiên. Vietnamobile cần token. Nhấn **Bắt đầu cập nhật**.
 3. Theo dõi số đã nhận, số mẫu còn chờ và lỗi ngay trên Kho số. Mỗi backend chạy một lượt cập nhật kho tại một thời điểm. Khi dừng, lỗi, trống hoặc mất tiến trình, kho trước vẫn dùng được. Bắt đầu lại từ đầu nếu bị gián đoạn.
 4. Lịch sử chỉ so sánh các lượt cập nhật kho thành công cùng phạm vi. **Mới** là chưa từng thấy, **Vẫn còn** có trong cả hai lượt, **Xuất hiện lại** từng thấy trước đó nhưng vắng ở lượt trước, **Không còn thấy** vừa vắng ở lượt mới. Chưa thể suy ra số đã bán. Tải CSV theo nhóm hoặc toàn bộ lượt mới nhất. Tra cứu bằng 9–11 chữ số để xem lần đầu và lần cuối thấy theo thời điểm cập nhật. Số VNPT 9 chữ số được thêm 0 ở đầu.
 
@@ -283,7 +285,7 @@ Khi truy vấn một mẫu lỗi, job đưa mẫu đó xuống cuối hàng đ�
 - Cột queue.retry_count trong jobs.db ghi số lượt đã xếp lại. Mẫu chờ thử lại vẫn thuộc pending, không tăng tổng mẫu. Tạm dừng và khởi động lại giữ bộ đếm. Xem trạng thái và lượt thử hiện tại trong Jobs → Chi tiết → Lịch sử lỗi.
 - Dữ liệu cũ giữ nguyên, không tự chạy lại job đã kết thúc. Bấm Thử lại mẫu lỗi để mở một chu kỳ mới cho các mẫu failed, đặt lại bộ đếm của riêng chúng. Kho số dùng hàng đợi độc lập và không áp dụng quy tắc này.
 
-## Chẩn đoán phiên Viettel
+## Chẩn đoán phiên Viettel V1
 
 Nếu Chromium tải trang xong nhưng không tạo được phiên, xem mã HTTP và dòng lỗi cuối trong Jobs. Đóng trình duyệt chỉ là bước dọn tài nguyên. Dòng báo phiên đã lưu mới xác nhận backend đã lưu phiên.
 

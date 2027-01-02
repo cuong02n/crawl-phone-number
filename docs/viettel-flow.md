@@ -1,4 +1,6 @@
-# Luồng hoạt động Viettel Crawler — Tài liệu kỹ thuật chi tiết
+# Luồng hoạt động Viettel Crawler — Tài liệu kỹ thuật chi tiết (V1)
+
+**Jobs Viettel** · [Hướng dẫn V2 và cách quay lại V1](viettel-v2.md). Giao diện mặc định V2 cho job mới. Tài liệu về cookie và Laravel chỉ áp dụng cho V1. Cập nhật Kho số vẫn dùng luồng riêng V1.
 
 ## Mục lục
 

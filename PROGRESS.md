@@ -132,3 +132,6 @@ Không có dòng nào trùng cả 6 vị trí A trong CSV VNPT 6b872522 hoặc i
 
 ## 2027-01-02 — Đã xác minh lỗi tạo phiên Viettel, tích hợp còn bị chặn
 Chromium trực tiếp không có laravel_session sau hơn 60 giây. Trang mới gọi omiSearchSimV2, trả mã nghiệp vụ 0 nhưng tìm 6868 hiện 0 kết quả và bảng không khớp. README.md ghi khác biệt so với mã cũ. Cần kiểm chứng giao thức tìm kiếm và phân trang trước khi cập nhật kho.
+
+## 2027-01-02 — Đã xác minh Viettel V2 cho Jobs
+Giữ V1. V2 dùng form Chromium, một luồng, giữ số ở cha, tách khi từ 30 dòng, khi tổng báo thiếu hoặc chưa đủ độ sâu tùy chọn. Kiểm thử SQLite giả lập cha 40, con 20/30/20. Đã sửa hộp thoại rỗng chặn lần tìm sau. Thử trực tiếp trả trước 03444* và 10 nhánh con được cùng 24 số, không chênh lệch. Job tạm 034512 trả trước lưu 1, trả sau 12. 26 test đạt. Xem docs/viettel-v2.md. Chưa kiểm tra proxy hoặc độ phủ toàn mạng, giữ cập nhật kho độc lập V1.

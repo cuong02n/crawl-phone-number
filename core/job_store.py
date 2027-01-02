@@ -178,6 +178,18 @@ class JobStore:
             )
             self.conn.commit()
 
+    def finish_with_children(self, job_id: str, pattern: str, children: list[str]):
+        """A restart sees either the parent in flight or its children, never both."""
+        with self._db_lock, self.conn:
+            changed = self.conn.execute(
+                "UPDATE queue SET status='done' WHERE job_id=? AND pattern=? AND status='processing'",
+                (job_id, pattern),
+            ).rowcount
+            if changed != 1:
+                raise RuntimeError("Expected exactly one processing parent")
+            self.conn.executemany("INSERT INTO queue (job_id, pattern) VALUES (?,?)",
+                                  [(job_id, child) for child in children])
+
     def mark_done(self, job_id: str, pattern: str):
         with self._db_lock:
             self.conn.execute(
