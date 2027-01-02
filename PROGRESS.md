@@ -111,3 +111,6 @@ Quét 5.282.177 dòng data/vnpt_6b872522.csv, tìm được 24 số đối xứn
 
 ## 2027-01-02 — Đã kiểm tra sảnh và lặp sát đuôi
 Ưu tiên sảnh và lặp ở cuối. CSV VNPT 6b872522 có 11 sảnh lùi 5 số và 47 số lặp ngay trước sảnh lùi 4 số theo ba mẫu AAA, ABAB, AABB. Đã lưu 58 số khác nhau trong Documents/VNPT-sanh-duoi.html ngoài repo. Kiểm tra còn bán trước khi chọn.
+
+## 2027-01-02 — Đã kiểm tra cặp tăng 1
+Ưu tiên lặp và cặp tăng 1 gần đuôi, loại sảnh lùi. VNPT 6b872522 có đúng một dòng chứa 676869 ở vị trí 4–9. Không có ba cặp tăng 1 liên tiếp sát đuôi trong CSV này hoặc kho Viettel tháng 5. Kiểm tra còn bán khi chọn.
