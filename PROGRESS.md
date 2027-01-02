@@ -1,0 +1,85 @@
+# Phone Crawler
+
+## 2026-12-31 — Đã xác minh khởi động local
+
+Frontend Portfolio tại src/features/phone-crawler, backend crawl-phone-number tại app.py. HTTP 200 cho /projects/phone-crawler trên 3000 và /api/stats trên 9000. Đã ghi cách tìm đường dẫn khi đổi máy. Tiếp theo kiểm tra WebSocket và thao tác job khi cần. Chưa chạy crawl.
+
+## 2026-12-31 — Đã kiểm tra VNPT giới hạn, còn lỗi chuyển máy
+
+Hai truy vấn thật qua VNPTCrawler._query trả 0 và 32 số. Phát lại lô 32 qua một worker với schema sao từ DB hiện có trong thư mục tạm. CSV 32 dòng có thời gian theo mã local chưa commit, SQLite 32, done 1, failed 0, log có nội dung. Không tạo job trên API. VNPT không gắn proxy từ config. Cache Viettel không hợp lệ, chưa thử Vietnamobile. Ba job completed đều trỏ về ổ E cũ. CSV VNPT 4e526d4c ít hơn bộ đếm 2661 dòng, Viettel f8ed5a0f ít hơn 4 dòng. DB mới lỗi ALTER trước CREATE. Tiếp theo kiểm tra nguyên nhân lệch số, xử lý đường dẫn và schema trước khi resume hoặc chuyển máy.
+
+## 2026-12-31 — Đã xác minh lưu trữ và VNPT trực tiếp
+
+VNPT không dùng proxy cấu hình hoặc proxy môi trường. Đã kiểm tra truy vấn thật 82:234 trả 32 số, đưa lô nhân đôi qua worker tạm lưu đúng 32. Ba test unittest qua cho DB trống, chuyển máy, API không proxy, đa luồng và retry. Jobs dùng đường dẫn tương đối, đọc lại CSV khi mở DB, chống ghi trùng theo job và phân biệt completed_with_errors. Backend python app.py tự reload đã di chuyển DB local. Kiểm tra integrity_check ok, metadata khác ngoài đường dẫn/bộ đếm và queue không thay đổi. CSV 3 job lần lượt 382737, 60172 và 5231820 dòng, log đều tồn tại. Bản trước chuyển đổi từ Git lưu tại Documents/crawl-phone-number-backups/jobs-before-20261231.db trên máy hiện tại. Không đưa DB vận hành vào commit này. Tiếp theo duyệt PR và kiểm thử giao diện với quyền quản trị nếu cần. Không chạy job toàn mạng.
+
+## 2026-12-31 — Đã đối chiếu cấu hình proxy
+
+Đọc Settings.jsx, Jobs.jsx, api.js, app.py và ba crawler. Settings lưu cấu hình riêng tại backend, VNPT bỏ qua proxy. Chưa thay đổi cấu hình thật. Tiếp theo kiểm tra Settings khi đổi backend.
+
+## 2026-12-31 — Đã xác minh chẩn đoán proxy và lỗi truy vấn
+
+Settings kiểm tra proxy đã lưu bằng POST /api/config/test tới example.com, nhận HTTP 200 với cấu hình hiện có. Giữ nguyên cấu hình và VNPT trực tiếp. Lỗi request gần nhất được lưu vào fail_reason và hiện trên thẻ job. Năm test backend qua, Portfolio build thành công. Chromium giả lập HTTP 407, PROXY_MISSING và TIMEOUT hiển thị đúng. Chưa chạy job diện rộng. Tiếp theo duyệt PR và triển khai cả hai repo cùng nhau.
+
+## 2026-12-31 14:44 — Đã xác minh trạng thái
+
+Kiểm tra trạng thái Phone Crawler. FE 3000 và API 9000 trả HTTP 200, trình duyệt nhận dữ liệu WebSocket /ws. Không có job đang chạy. Có thể mở dashboard.
+
+## 2026-12-31 14:45 — Đã đối chiếu API và queue về chạy lại
+
+Ba job đã hoàn tất, không còn pattern chờ hoặc lỗi. Để cập nhật kho số, tạo job mới cùng phạm vi và giữ CSV cũ để so sánh. Chưa có đồng bộ giữa các lần chạy. Chưa khởi chạy lại. Bước tiếp theo nếu cần là đối chiếu từng cặp CSV cùng loại thuê bao.
+
+## 2026-12-31 — Đã xác minh cập nhật kho số trên Jobs
+
+Cập nhật dữ liệu tạo job riêng cùng phạm vi, có bước xác nhận. Kho inventory.db lưu lịch sử lần thấy, tự đối chiếu khi job hoàn tất đủ dữ liệu, hỗ trợ tra cứu và tải CSV theo nhóm. Mốc VNPT 5230092, Viettel trả trước 60172, trả sau 382432. Đã thử export 60172 số, lookup và kiểm tra form 390/1240 px với POST tạo job giả lập. 8 test backend và build Portfolio qua. Không chạy quét thật. Chỉ chuyển DB vận hành khi dừng backend. Tiếp theo duyệt PR và theo dõi đối chiếu sau lần quét thật đầu tiên.
+
+## 2026-12-31 14:57 — Đã đối chiếu quy tắc giữ số với core/inventory.py và API
+
+Một job hoàn tất đủ dữ liệu là mốc để cập nhật. Hai lượt hợp lệ cùng phạm vi mới có chênh lệch. Kho hiện tại gồm số vẫn còn, mới và xuất hiện lại. Số vắng mặt giữ lịch sử. API xác nhận ba phạm vi chỉ có mốc đầu. Lần quét tiếp theo có thể tải nhóm Vẫn còn.
+
+## 2026-12-31 — Đã xác minh tách Kho số và Jobs
+
+Thay thế quyết định liên kết cập nhật với job trước đó. /projects/phone-crawler/inventory dùng API /api/inventory/refresh và /cancel, có tiến độ và lịch sử riêng trong inventory.db. Không tự đồng bộ từ Jobs. Giữ nguyên ba mốc đã nhập. Khi đổi máy phải mang theo inventory.db để giữ kho. Kiểm tra 10 test gồm hai chiều độc lập, dừng và lỗi, kiểm tra Chromium 390 px với POST giả lập. Chưa quét diện rộng. Tiếp theo duyệt PR hai repo.
+
+## 2026-12-31 18:28 — Đã xác minh các luồng sử dụng
+
+Tóm tắt 5 màn hình Dashboard, Kho số, Jobs, Explorer và Settings. Đã đối chiếu README.md, route và API. Kho số cập nhật độc lập, Jobs tạo CSV riêng. Không chạy crawl. Bước tiếp theo khi cần là kiểm tra lượt cập nhật kho thực tế.
+
+## 2026-12-31 18:30 — Đã xác minh chức năng chính
+
+Tóm tắt chức năng chính theo mục đích sử dụng. Cập nhật và tra cứu kho độc lập, crawl theo yêu cầu, lọc và tải CSV. Đã đối chiếu README. Không thay đổi chức năng. Tiếp theo kiểm tra khi có lượt cập nhật kho thực tế.
+
+## 2026-12-31 18:33 — Đã xác minh luồng cập nhật kho
+
+Giải thích cập nhật kho quét lại toàn bộ phạm vi đã chọn, đối chiếu dữ liệu tạm rồi ghi inventory.db khi thành công. Đã kiểm tra core/refresh.py và API, không có lượt đang chạy. Lượt mới chỉ bắt đầu khi người dùng chọn cập nhật.
+
+## 2027-01-01 23:18 — Đã xác minh hướng dẫn vận hành
+
+Đã viết docs/VAN_HANH.md về mở ứng dụng, cập nhật kho độc lập, thao tác Jobs, xử lý lỗi và chuyển máy. Backend 9000 hoạt động, khởi động lại FE 3000 và xác nhận HTTP 200. Chưa chạy cập nhật. Tiếp theo chọn kho cần cập nhật khi có nhu cầu.
+
+## 2027-01-01 23:21 — Đề xuất kiến trúc xác thực, chưa triển khai
+
+Đánh giá dịch vụ đăng nhập chung. Đề xuất Keycloak tự vận hành với Google, quyền theo hành động do từng backend kiểm tra. Admin token hiện chỉ điều khiển UI local. Đã cài Authlib 1.10.0 vào Python hiện tại để khảo sát, chưa chuyển cơ chế đăng nhập. Tiếp theo chốt mô hình, OAuth client và danh sách người dùng.
+
+## 2027-01-01 23:44 — Đã xác minh bỏ Admin Token tạm thời
+
+Giao diện local cho phép thao tác trực tiếp, không gửi Admin Token. Giữ thông tin xác thực nhà mạng. Build Portfolio và thử Chromium không token trên Settings, Jobs, Kho số đều đạt, giả lập POST. Chưa triển khai OAuth/OIDC hay SSO. Dùng local, bổ sung xác thực và phân quyền backend trước khi chia sẻ dịch vụ.
+
+## 2027-01-01 23:54 — Đã xác minh backend local
+
+Đã đổi python app.py sang 127.0.0.1:9000 đến khi xem xét SSO. Khởi động lại lúc không có tác vụ, netstat chỉ thấy loopback, API 200, giao diện nhận WebSocket và hiển thị 3 kho. Tóm tắt chức năng Kho số, Jobs, Explorer, Dashboard và Settings. Tiếp theo giữ chạy local cho đến khi có xác thực và phân quyền.
+
+## 2027-01-01 23:56 — Đã xác minh tài liệu và phạm vi PR
+
+Đồng bộ 5 màn hình, vận hành local 127.0.0.1, phân biệt Kho số với Jobs và tải CSV. 10 kiểm thử backend từ mã Git đạt, frontend build thành công với cảnh báo kích thước chunk. PR https://github.com/cuong02n/crawl-phone-number/pull/1 đã mở từ plan vào master. Tiếp theo chờ duyệt, chưa merge.
+
+## 2027-01-02 00:04 — Đã xác minh truy cập giao diện local
+
+Hỏi cách mở giao diện. Đã kiểm tra http://127.0.0.1:3000/projects/phone-crawler và API cổng 9000 đều trả 200. Mở Dashboard trên cùng máy, chọn Kho số hoặc Jobs.
+
+## 2027-01-02 — Đã xác minh bảng yêu cầu và trạng thái sau thử lại
+
+Jobs có bảng log và lịch sử lỗi, chi tiết body giới hạn dung lượng trong request_history.db. Đọc trạng thái hiện tại từ jobs.db theo job và mẫu. 12 kiểm thử backend đạt, gồm thử lại giả lập thành công giữ body lỗi gốc. Frontend build đạt với cảnh báo chunk. Playwright kiểm tra log, chi tiết lỗi thật HTTP 200 / API -1 và chiều rộng 390 px. Đã tạm dừng an toàn và tiếp tục job VNPT 6b872522 với 50 luồng, giữ 167.369 dòng và 55.839 mẫu chờ khi khởi động lại. Tiếp theo theo dõi job, xem nguyên nhân trước khi chủ động thử lại mẫu lỗi. Chưa thử lại hàng loạt.
+
+## 2027-01-02 — Đã xác minh khởi động chung
+
+Portfolio/scripts/crawler.mjs dùng npm run crawler để mở Vite và Uvicorn trên loopback. Cấu hình trong Portfolio/.env và .env.development, hỗ trợ đường dẫn riêng qua .env.development.local. Chạy thật, kiểm tra API 200, WebSocket và bảng Jobs bằng Chromium, gọi lại lệnh không tạo thêm server. Job VNPT 6b872522 completed_with_errors, chưa retry. Tiếp theo duyệt PR và xem mẫu lỗi trước khi thử lại.

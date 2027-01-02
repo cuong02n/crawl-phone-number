@@ -19,6 +19,7 @@ class VNPTCrawler(BaseCrawler):
     def __init__(self, job_id: str, store: JobStore):
         super().__init__(job_id, store)
         self._session = requests.Session()
+        self._session.trust_env = False  # VNPT always connects directly.
 
     def run(self, threads: int = 1):
         """Override to seed 5 prefix roots then delegate to base worker loop."""
@@ -46,16 +47,18 @@ class VNPTCrawler(BaseCrawler):
         try:
             numbers, total_items = self._query(prefix, search)
         except Exception as e:
-            self.logger.error(f"[T{t}] fetch failed prefix={prefix} search={search}: {e}")
-            self.store.mark_failed(self.job_id, encoded)
+            self._request_failed(encoded, e)
             return
 
         at_max_depth = len(search) >= MAX_SEARCH_DEPTH
 
         if total_items < self.THRESHOLD or at_max_depth:
-            self._save(numbers)
+            if len(numbers) != total_items:
+                self._request_failed(encoded, ValueError("Incomplete VNPT result"))
+                return
+            saved = self._save(numbers)
             self.store.mark_done(self.job_id, encoded)
-            self.logger.info(f"[T{t}] leaf prefix={prefix} search={search!r} saved={len(numbers)}")
+            self.logger.info(f"[T{t}] leaf prefix={prefix} search={search!r} saved={saved}")
         else:
             children = [f"{prefix}:{search}{d}" for d in "0123456789"]
             self.store.enqueue(self.job_id, children)
@@ -63,7 +66,7 @@ class VNPTCrawler(BaseCrawler):
             self.logger.info(f"[T{t}] expand prefix={prefix} search={search!r} totalItems={total_items}")
 
     def _query(self, prefix: str, search: str) -> tuple[list[str], int]:
-        resp = self._session.get(
+        resp = self._send(self._session.get,
             API_URL,
             params={"prefix": f"84{prefix}", "search": f"{search}*" if search else "*"},
             timeout=10,
@@ -71,9 +74,9 @@ class VNPTCrawler(BaseCrawler):
         resp.raise_for_status()
         data = resp.json()
         if str(data.get("errorCode")) != "0":
-            raise ValueError(f"API error: {data}")
-        numbers = [item["so_tb"][2:] for item in data.get("data", [])]
-        total = int(data.get("totalItems", 0))
+            raise ValueError(f"errorCode={data.get('errorCode')}")
+        numbers = [item["so_tb"][2:] for item in data["data"]]
+        total = int(data["totalItems"])
         return numbers, total
 
     def fetch(self, pattern: str) -> list[str]:

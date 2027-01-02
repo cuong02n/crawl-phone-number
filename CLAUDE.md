@@ -9,28 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Commands
 
-### Run backend (FastAPI)
-```bash
-python app.py
-# or
-uvicorn app:app --host 0.0.0.0 --port 9000 --reload
-```
-API available at `http://localhost:9000`
-
-### Run frontend (React dev server)
-```bash
-cd ui
-npm install
-npm run dev
-```
-UI available at `http://localhost:8999` (proxies /api → port 9000)
-
-### Build frontend for production
-```bash
-cd ui
-npm run build
-# Built files go to ui/dist/ — served automatically by FastAPI at http://localhost:9000
-```
+See [README.md](README.md) for local startup, absolute paths and migration. Run FastAPI on 9000 and Portfolio on 3000.
 
 ### Run Streamlit dashboard (alternative UI)
 ```bash
@@ -59,16 +38,7 @@ ViettelCrawler(job_id, store).run()
 app.py             — FastAPI backend (main entry point for V2)
 dashboard.py       — Streamlit UI (alternative frontend)
 filter.py          — standalone batch filter script, imports from core/filters.py
-ui/
-  src/
-    App.jsx        — root React app with routing
-    api.js         — all fetch calls to FastAPI
-    pages/
-      Dashboard.jsx  — overview stats + live feed
-      Jobs.jsx       — job list: create/pause/resume/retry/delete + log viewer
-      Explorer.jsx   — browse CSV files, apply filters, download
-      Settings.jsx   — proxy config
-  vite.config.js   — Vite config (port 8999, proxies /api → localhost:9000)
+# React UI lives in Portfolio/src/features/phone-crawler/
 core/
   config.py        — load/save config.json, build proxy dict
   filters.py       — ALL filter preset functions + PRESETS dict (single source of truth)
@@ -79,7 +49,7 @@ crawlers/
   vnpt.py          — VNPTCrawler: overrides run()/_process() for prefix-based API
 data/              — output CSVs, one per job: {network}_{job_id}.csv
 logs/              — per-job log files: {job_id}.log
-jobs.db            — SQLite database (runtime, gitignored)
+jobs.db            — SQLite database (runtime, currently tracked)
 archive/
   v1/              — legacy standalone scripts (do not use)
     viettel/       — main_03.py, main_08.py, main_09.py, crawl_viettel.py
@@ -119,7 +89,7 @@ archive/
 ```
 
 **Validation rules:**
-- `proxy_dns` must be configured in `config.json` (Settings page) — blocks all networks
+- **VNPT luôn kết nối trực tiếp, không cần proxy.** Gửi `network` và `threads`. Không kiểm tra DNS proxy hoặc đọc proxy từ biến môi trường cho VNPT. Giữ quy tắc này khi sửa API, form và crawler.
 - `x_csrf_token` and `cookie` are required for Viettel jobs
 
 `x_csrf_token` and `cookie` are stored in the `meta` JSON column of the `jobs` table so they survive pause/resume.
@@ -201,9 +171,13 @@ PENDING → RUNNING → COMPLETED
 2. Implement `fetch(pattern) -> list[str]` (raise on error; BaseCrawler handles retry/skip)
 3. If the carrier API doesn't use `?` wildcards, override `run()` and `_process()` like `VNPTCrawler`
 4. Add the network to `_make_crawler()` in `app.py`
-5. Add to the network options in `ui/src/pages/Jobs.jsx`
+5. Add to the network options in `Portfolio/src/features/phone-crawler/pages/Jobs.jsx`
 6. Add any auth fields needed to `CreateJobRequest` in `app.py` and the create form in `Jobs.jsx`
 
 ### Filter presets
 
 All filter functions live in `core/filters.py`. `dashboard.py` (Streamlit), `app.py` (API `/api/data/preview`), and `filter.py` (batch) all import from there. Never duplicate filter logic.
+
+## Quy tắc cập nhật Phone Crawler
+
+Đọc README.md và PROGRESS.md trước khi làm việc. Luôn cập nhật tài liệu cùng phiên với thay đổi. Ghi ngày, kết quả kiểm tra và bước tiếp theo vào PROGRESS.md kể cả khi chỉ khởi động hoặc xác minh. Khi đổi mã, cấu hình, cách chạy hay vị trí nguồn, cập nhật README.md và hướng dẫn liên quan. Nếu thay đổi ảnh hưởng cả hai repo, đồng bộ README.md của crawl-phone-number và docs/phone-crawler.md của Portfolio. Ghi tên repo, đường dẫn tương đối và ví dụ đường dẫn tuyệt đối. Xác định lại gốc Git trên từng máy, không phụ thuộc ổ đĩa cố định. Frontend nằm trong Portfolio tại src/features/phone-crawler, không phục hồi ui/ cũ.

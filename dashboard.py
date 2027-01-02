@@ -58,6 +58,7 @@ def read_log_tail(job_id: str, n: int = 60) -> str:
 STATUS_ICON = {
     JobStatus.RUNNING:   "🟢",
     JobStatus.PAUSED:    "🟡",
+    JobStatus.PARTIAL: "⚠️",
     JobStatus.COMPLETED: "✅",
     JobStatus.FAILED:    "🔴",
     JobStatus.PENDING:   "⚪",

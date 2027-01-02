@@ -1,41 +1,76 @@
 # Sim Crawler Dashboard
 
+## Chạy cả Phone Crawler bằng một lệnh
+
+Tại thư mục gốc Portfolio, chạy `npm run crawler`. Từ bất kỳ thư mục PowerShell nào trên máy hiện tại, dùng `npm --prefix "D:/CODE/Portfolio" run crawler`.
+
+Mở [Jobs](http://127.0.0.1:3000/projects/phone-crawler/jobs). Giữ terminal mở. Lệnh dùng lại dịch vụ đã chạy, khởi động phần còn thiếu và không tự chạy job. Tạm dừng job trước khi nhấn Ctrl+C. Backend dùng 127.0.0.1:9000, không tự tải lại. API và WebSocket đã có trong Portfolio/.env.
+
+Máy mới cần cài thư viện Python theo requirements.txt ở crawl-phone-number và chạy `npm ci` ở Portfolio một lần. Ưu tiên Python trong .venv của backend, sau đó dùng python trên PATH. Mặc định Portfolio/.env.development tìm ../crawl-phone-number cạnh Portfolio. Nếu hai repo khác ổ, tạo Portfolio/.env.development.local với dòng ví dụ `CRAWLER_BACKEND_DIR="E:/My Projects/crawl-phone-number"`. Thay đường dẫn Portfolio trong lệnh theo máy mới. Dùng `npm run dev` khi chỉ cần frontend.
+
+
+[Hướng dẫn sử dụng và vận hành trên Windows](docs/VAN_HANH.md)
+
 Công cụ tự động thu thập số điện thoại sim số đẹp từ Viettel và VNPT, kết hợp dashboard quản lý job và bộ lọc số đẹp.
 
 ---
 
-## Cài đặt
+## Chọn chức năng
 
-```bash
-pip install -r requirements.txt
+| Bạn muốn làm gì? | Mở ở đâu? |
+|---|---|
+| Xem tiến độ, kết nối và tổng số dòng đã lưu qua các job | [Dashboard](http://127.0.0.1:3000/projects/phone-crawler) |
+| Cập nhật, tra cứu số, so sánh hai lượt thành công liên tiếp hoặc tải CSV theo nhóm | [Kho số](http://127.0.0.1:3000/projects/phone-crawler/inventory) |
+| Crawl riêng, xem log, tạm dừng, tiếp tục hoặc thử lại phần lỗi | [Jobs](http://127.0.0.1:3000/projects/phone-crawler/jobs) |
+| Lọc xem trước và tải file CSV gốc của job | [Explorer](http://127.0.0.1:3000/projects/phone-crawler/explorer) |
+| Lưu và kiểm tra proxy cho Viettel hoặc Vietnamobile | [Settings](http://127.0.0.1:3000/projects/phone-crawler/settings) |
+
+Kho số và Jobs hoạt động độc lập. Khi cập nhật kho, hệ thống quét lại toàn bộ phạm vi đã chọn. Nếu bị gián đoạn, kho cũ vẫn dùng được và lần cập nhật sau bắt đầu lại từ đầu. Chỉ Jobs hỗ trợ Resume.
+
+Bản local dùng FastAPI và SQLite. Chạy `python app.py` để mở backend tại `127.0.0.1:9000`. Giữ dịch vụ trên máy cá nhân trong thời gian chưa triển khai xác thực và phân quyền. Admin Token đã được bỏ khỏi giao diện. Cookie, CSRF và token nhà mạng vẫn áp dụng theo từng dịch vụ.
+
+## Phone Crawler trên máy mới
+
+| Thành phần | Đường dẫn tính từ gốc repo | Ví dụ đường dẫn đầy đủ trên máy hiện tại |
+| --- | --- | --- |
+| Backend crawl-phone-number | `app.py` | `D:\CODE\crawl-phone-number\app.py` |
+| Frontend Portfolio | `src/features/phone-crawler/CrawlerApp.jsx` | `D:\CODE\Portfolio\src\features\phone-crawler\CrawlerApp.jsx` |
+
+Frontend đã chuyển sang Portfolio. Không khôi phục `ui/` từ Git khi thấy thiếu thư mục này. Nếu có `ui/dist`, cổng 9000 có thể hiển thị bản cũ.
+
+Cài Git, Python 3.11, Node.js và npm. Nếu chưa có hai repo, chạy trong thư mục tùy chọn có quyền ghi và có quyền truy cập GitHub tương ứng.
+
+```powershell
+git clone https://github.com/cuong02n/crawl-phone-number.git
+git clone https://github.com/cuong02n/Portfolio.git
 ```
 
----
+Hai repo có thể nằm khác ổ hoặc đổi tên. Trong mỗi terminal PowerShell, mở thư mục bất kỳ bên trong đúng repo. Lệnh Git bên dưới lấy đường dẫn tuyệt đối trên máy đó. Nếu đang ở ngoài repo, thay dòng đầu mỗi khối bằng đường dẫn đầy đủ thực tế, ví dụ `$be = 'E:\My Projects\crawl-phone-number'` hoặc `$fe = 'C:\Work\Portfolio'`. Kiểm tra `git remote get-url origin` nếu có nhiều bản sao.
 
-## Khởi động
+**Terminal 1 · crawl-phone-number**
 
-### React + FastAPI (UI chính)
-
-**Terminal 1 — Backend:**
-```bash
-python app.py
-# hoặc: uvicorn app:app --host 0.0.0.0 --port 8000 --reload
+```powershell
+$be = git rev-parse --show-toplevel
+Set-Location -LiteralPath $be
+python -m venv .venv
+& .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+& .\.venv\Scripts\python.exe -m uvicorn app:app --host 127.0.0.1 --port 9000
 ```
 
-**Terminal 2 — Frontend dev server:**
-```bash
-cd ui
-npm install
-npm run dev
+**Terminal 2 · Portfolio**
+
+```powershell
+$fe = git rev-parse --show-toplevel
+Set-Location -LiteralPath $fe
+npm ci
+npm run dev -- --host 127.0.0.1 --strictPort
 ```
 
-Mở trình duyệt tại `http://localhost:5173`.
+Các lần sau có thể bỏ bước tạo môi trường và cài thư viện nếu phụ thuộc chưa đổi. Có thể thay hai lệnh khởi động bằng npm run crawler tại Portfolio.
 
-> **Production (1 server duy nhất):**
-> ```bash
-> cd ui && npm run build   # build React vào ui/dist/
-> python app.py            # FastAPI tự serve ui/dist/ tại http://localhost:8000
-> ```
+Mở [Phone Crawler](http://127.0.0.1:3000/projects/phone-crawler). Kiểm tra [thống kê](http://127.0.0.1:9000/api/stats) trả JSON và kết nối `/ws` trong DevTools. Dừng từng server bằng Ctrl+C.
+
+Backend local dùng SQLite. Khi đổi máy, kiểm tra riêng `inventory.db`, `jobs.db`, `data/`, `logs/` và `config.json` trước khi chạy nếu cần giữ dữ liệu cũ. Dừng backend trước khi sao chép dữ liệu. Cấu hình PostgreSQL và token trong tài liệu triển khai chỉ áp dụng cho backend hỗ trợ chúng.
 
 ### Streamlit (legacy, vẫn dùng được)
 
@@ -51,7 +86,7 @@ Mở trình duyệt tại `http://localhost:8501`.
 
 | Đường dẫn | Nội dung |
 |---|---|
-| `data/{network}_{job_id}.csv` | Số điện thoại crawl được, 1 số/dòng |
+| `data/{network}_{job_id}.csv` | CSV không tiêu đề. Dòng mới ghi `số,YYYY-MM-DD HH:MM:SS`. Dòng cũ có thể chỉ chứa số. |
 | `logs/{job_id}.log` | Log tiến trình của từng job |
 | `jobs.db` | SQLite lưu trạng thái toàn bộ job và queue |
 
@@ -59,7 +94,27 @@ Mở trình duyệt tại `http://localhost:8501`.
 
 ## Hướng dẫn sử dụng
 
-### 1. Cấu hình Proxy (sidebar trái)
+### 1. Điều kiện tạo job qua API
+
+- **VNPT luôn kết nối trực tiếp, không cần proxy.** Không gửi thông tin proxy. Không kiểm tra DNS proxy hoặc đọc proxy từ biến môi trường cho VNPT. Giữ quy tắc này khi sửa API, form và crawler.
+
+Trong Settings, nhấn Lưu để gửi `proxy_dns`, `username`, `password` và `proxy_mode` qua `POST /api/config`. Backend local lưu vào `config.json`. Khi tạo job qua `POST /api/jobs`, không gửi lại tài khoản proxy. Viettel và Vietnamobile dùng `no_proxy` để chọn chế độ và đọc cấu hình tại backend khi cần. VNPT gửi `network`, `threads`. Khi đổi máy chủ, kiểm tra cấu hình trên chính backend mới.
+- Viettel cần cookie, CSRF và loại thuê bao 2 hoặc 22. Vietnamobile cần token. Cả hai cần proxy DNS trừ khi chọn `no_proxy`.
+- VNPT tự mở rộng từ 5 đầu số. Một job trên giao diện có thể gửi nhiều truy vấn. Nếu còn pattern lỗi khi hết hàng đợi, trạng thái là `completed_with_errors`. Chọn Retry failed để thử lại các pattern lỗi.
+
+### Lưu dữ liệu và chuyển máy
+
+Mỗi job có một CSV. Khi ghi lần đầu mỗi lượt chạy, crawler lập chỉ mục SQLite tạm từ cột số trong CSV hiện có. Chỉ ghi các số mới trong cùng job, kể cả khi nhiều luồng chạy hoặc sau khi resume. Dữ liệu lịch sử và số trùng giữa các job được giữ nguyên. Với file lớn, lần ghi đầu sau resume cần thời gian và dung lượng tạm.
+
+Chạy một backend trên mỗi bộ dữ liệu. Dừng backend trước khi sao chép `jobs.db`, `data/`, `logs/` và `config.json`. Giữ kín thông tin phiên. Khi mở DB, backend tạo bảng trước khi nâng cấp, chuẩn hóa đường dẫn theo tên job và đếm lại các dòng không trống trong CSV, kể cả dòng trùng cũ. SQLite lưu đường dẫn tương đối, API trả đường dẫn đầy đủ trên máy hiện tại. Nếu thiếu CSV và bộ đếm lớn hơn 0, khôi phục file trước khi resume. Job chưa lưu số có thể chưa có CSV. Explorer cũng hiển thị file không còn job trong DB.
+
+### Kiểm tra và đọc lỗi kết nối
+
+Trong Settings, lưu cấu hình rồi chọn **Kiểm tra proxy**. `POST /api/config/test` dùng cấu hình đã lưu trên backend để gọi HTTPS tới example.com, không khởi tạo job. HTTP 200 chỉ xác nhận phép thử này. Nếu API trả 502 kèm HTTP 407 thì proxy từ chối xác thực. Kiểm tra tên đăng nhập, mật khẩu và quyền sử dụng. Với PROXY_MISSING hoặc PROXY_ADDRESS, nhập lại host:port rồi lưu. DNS, TLS và TIMEOUT lần lượt chỉ lỗi phân giải tên, kết nối bảo mật và hết thời gian chờ.
+
+Trong Jobs, lỗi truy vấn gần nhất hiện trên thẻ job qua `fail_reason` (REST và WebSocket), kể cả khi job đang chạy hoặc kết thúc có lỗi. Xem log để đối chiếu các lần lỗi trước. HTTP 419 cần phiên mới, HTTP 429 cần dừng và chờ. Khi chọn dùng proxy mà cấu hình bị xóa, backend báo lỗi thay vì tự chuyển sang kết nối trực tiếp. VNPT không cần bước kiểm tra này.
+
+### Cấu hình proxy cho Viettel và Vietnamobile
 
 Nếu IP bị chặn, điền thông tin proxy trước khi crawl:
 
@@ -69,9 +124,9 @@ Username      : your_username
 Password      : your_password
 ```
 
-Nhấn **💾 Lưu**. Proxy được đọc mỗi lần gửi request, không cần khởi động lại crawler.
+Nhấn **💾 Lưu**. Kiểm tra điều kiện riêng theo nhà mạng ở trên.
 
-> Bỏ trống DNS nếu không dùng proxy.
+> Chỉ chọn chạy không proxy ở nhà mạng hỗ trợ.
 
 ---
 
@@ -122,13 +177,26 @@ Mỗi job hiển thị dưới dạng một expander trong phần **📋 Jobs**:
 
 ### 4. Resume sau khi tắt chương trình
 
-Khi restart `dashboard.py`, các job đang chạy dở được tự động phát hiện và chuyển sang trạng thái `🟡 PAUSED`. Nhấn **▶ Resume** để tiếp tục — không mất dữ liệu.
+Khi khởi động lại backend, các job đang chạy dở được tự động phát hiện và chuyển sang trạng thái `🟡 PAUSED`. Nhấn **▶ Resume** để tiếp tục.
 
 ---
 
+### Cập nhật kho số độc lập
+
+**Kho số** và **Jobs** có chức năng, API và dữ liệu riêng. Tạo, chạy, thử lại hay xóa job không tác động đến kho. Cập nhật kho không tạo job, không đọc jobs.db và không cần CSV của Jobs.
+
+1. Mở [Kho số](http://127.0.0.1:3000/projects/phone-crawler/inventory). Chọn **Cập nhật dữ liệu** trên một thẻ hoặc **Chọn kho cần cập nhật** để tạo mốc đầu ngay cả khi chưa từng chạy job.
+2. Kiểm tra nhà mạng, loại thuê bao và số luồng. VNPT kết nối trực tiếp. Viettel tự lấy phiên. Vietnamobile cần token. Nhấn **Bắt đầu cập nhật**.
+3. Theo dõi số đã nhận, số mẫu còn chờ và lỗi ngay trên Kho số. Mỗi backend chạy một lượt cập nhật kho tại một thời điểm. Khi dừng, lỗi, trống hoặc mất tiến trình, kho trước vẫn dùng được. Bắt đầu lại từ đầu nếu bị gián đoạn.
+4. Lịch sử chỉ so sánh các lượt cập nhật kho thành công cùng phạm vi. **Mới** là chưa từng thấy, **Vẫn còn** có trong cả hai lượt, **Xuất hiện lại** từng thấy trước đó nhưng vắng ở lượt trước, **Không còn thấy** vừa vắng ở lượt mới. Chưa thể suy ra số đã bán. Tải CSV theo nhóm hoặc toàn bộ lượt mới nhất. Tra cứu bằng 9–11 chữ số để xem lần đầu và lần cuối thấy theo thời điểm cập nhật. Số VNPT 9 chữ số được thêm 0 ở đầu.
+
+Dữ liệu kho chỉ lưu trong `inventory.db` tại gốc backend (ví dụ `D:\CODE\crawl-phone-number\inventory.db`). Giữ ba mốc đã nhập trước khi tách chức năng. Khi đổi máy, dừng backend và sao chép inventory.db cùng file WAL nếu có. Thiếu file này thì kho khởi tạo trống, không tự nhập từ Jobs. Sao lưu riêng jobs.db, data/ và logs/ nếu cần giữ lịch sử job.
+
+API gồm `POST /api/inventory/refresh`, `POST /api/inventory/cancel`, `GET /api/inventory`, `GET /api/inventory/lookup?phone=...` và `GET /api/inventory/{revision}/export/{group}` cho nhóm all, added, retained, returned, missing.
+
 ### 5. Lọc số đẹp (Data Explorer)
 
-Mở expander **📊 Data Explorer** ở phần main:
+Mở [Explorer](http://127.0.0.1:3000/projects/phone-crawler/explorer).
 
 1. Chọn file CSV từ danh sách
 2. Chọn một hoặc nhiều bộ lọc:
@@ -145,8 +213,8 @@ Mở expander **📊 Data Explorer** ở phần main:
 | Sảnh tiến (≥4 số) | 090**1234**56 |
 | Toàn số chẵn | **0802468024** |
 
-3. Preview hiển thị tối đa 5.000 dòng
-4. Nhấn **📤 Xuất toàn bộ file** để lọc toàn bộ CSV (xử lý theo chunk, không giới hạn kích thước) — kết quả lưu vào `{tên_file}_filtered.csv`
+3. Kiểm tra số lượng và kết quả khớp trên giao diện.
+4. Nút tải xuống lấy CSV gốc đang chọn. Để tải riêng các nhóm biến động, vào Kho số.
 
 ---
 
@@ -186,13 +254,23 @@ Tham khảo `crawlers/viettel.py` (dùng wildcard `?`) hoặc `crawlers/vnpt.py`
 ```
 PENDING → RUNNING → COMPLETED
                   ↘ PAUSED   → RUNNING  (resume)
-                  ↘ FAILED   → PAUSED   (sau retry)
+                  ↘ COMPLETED_WITH_ERRORS → RUNNING (retry)
+                  ↘ FAILED → RUNNING (sau khi xử lý nguyên nhân)
 ```
 
 ---
 
 ## Lưu ý
 
-- `jobs.db`, `data/`, `logs/` đã được gitignore — không commit dữ liệu crawl lên git.
+- `inventory.db` nằm ngoài Git. Một số file vận hành cũ vẫn đang được Git theo dõi, kiểm tra danh sách staged trước khi commit.
 - Không xóa `jobs.db` khi đang có job chạy.
-- XSRF token trong Viettel crawler có thể hết hạn — cập nhật lại trong `crawlers/viettel.py` nếu gặp lỗi 401/403.
+- XSRF token trong Viettel crawler có thể hết hạn — lấy lại phiên trong giao diện khi phiên hết hạn.
+
+## Theo dõi yêu cầu và thử lại mẫu lỗi
+
+Mở [Jobs](http://127.0.0.1:3000/projects/phone-crawler/jobs) trên máy chạy backend. **Log gần đây** hiển thị các dòng mới nhất theo luồng. **Lịch sử lỗi** cho phép chọn job, lọc theo luồng, mẫu hoặc mã lỗi và mở từng dòng để xem phản hồi. Dừng cuộn chỉ dừng cập nhật bảng. Trang đầu lịch sử tự làm mới mỗi 4 giây khi đang xem trực tiếp.
+
+- HTTP 200 vẫn có thể đi kèm lỗi nghiệp vụ như VNPT trả mã -1. Mã và nội dung gốc được giữ khi thử lại. Nhãn dưới mẫu phản ánh trạng thái mới nhất trong bảng queue của jobs.db. Lỗi ngoài job hoặc job đã xóa có thể thiếu nhãn.
+- Khi hết việc, job còn mẫu failed sẽ kết thúc ở completed_with_errors. Kiểm tra nguyên nhân rồi bấm **Thử lại mẫu lỗi** trên chính job đó. Backend chuyển mẫu failed sang pending, sau đó processing rồi done hoặc failed. Mẫu đã done được giữ nguyên. Không tự lặp sau khi kết thúc. Job có thể sinh thêm mẫu con. Thao tác này độc lập với cập nhật Kho số.
+- Số lần lỗi trong lịch sử có thể khác số mẫu cần thử lại. GET /api/failures trả danh sách, GET /api/failures/{id} trả chi tiết. Backend giữ tối đa 2.000 lần lỗi gần nhất trong request_history.db ở gốc backend. Nội dung văn bản được che một số dữ liệu nhạy cảm và giới hạn 16 KiB, bỏ qua phản hồi trên 512 KiB. Timeout có thể không có body. Không thể khôi phục body trước khi bật ghi lịch sử.
+- Khi đổi máy, dừng backend và sao chép thêm request_history.db nếu cần lịch sử, ví dụ từ D:/CODE/crawl-phone-number/request_history.db sang thư mục chứa app.py trên máy mới. Giữ file này riêng tư.

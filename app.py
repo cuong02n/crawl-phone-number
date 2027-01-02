@@ -5,9 +5,11 @@ import os
 import re
 import sys
 import threading
+import time
 import uuid
 from contextlib import asynccontextmanager
 
+import requests
 import pandas as pd
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
@@ -17,7 +19,9 @@ from pydantic import BaseModel
 
 sys.path.insert(0, os.path.dirname(__file__))
 
-from core.config import load_config, save_config
+from core import request_history
+from core.config import build_proxies, load_config, save_config
+from core.request_errors import ProxyConfigError, describe_error
 from core.viettel_auth import (
     async_fetch_viettel_credentials,
     load_session_cache,
@@ -27,6 +31,8 @@ from core.viettel_auth import (
     SESSION_TTL,
 )
 from core.filters import PRESETS, resolve_preset
+from core.inventory import Inventory, scope
+from core.refresh import Refresh
 from core.job_store import DATA_DIR, JobStatus, JobStore
 from crawlers.viettel import ViettelCrawler
 from crawlers.vnpt import VNPTCrawler
@@ -37,13 +43,22 @@ from crawlers.vietnamobile import VietnamobileCrawler
 _broadcast_task: asyncio.Task | None = None
 
 
+inventory = None
+
+
+refresh = None
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global _broadcast_task
+    global _broadcast_task, inventory, refresh
+    inventory = Inventory()
+    refresh = Refresh(inventory)
     print("[WS] startup — creating broadcast task", flush=True)
     _broadcast_task = asyncio.create_task(_broadcast())
     print(f"[WS] broadcast task created: {_broadcast_task}", flush=True)
     yield
+    refresh.cancel()
     if _broadcast_task:
         _broadcast_task.cancel()
         try:
@@ -134,9 +149,12 @@ def _ws_payload() -> dict:
         try:
             with open(csv_file, "rb") as f:
                 f.seek(0, 2)
-                f.seek(max(0, f.tell() - 60 * 14))
+                start = max(0, f.tell() - 60 * 35)
+                f.seek(start)
+                if start:
+                    f.readline()
                 lines = [ln.strip() for ln in f.read().decode("utf-8", errors="ignore").split("\n") if ln.strip()]
-                numbers.extend(lines)
+                numbers.extend(line.split(",", 1)[0] for line in lines)
         except Exception:
             pass
 
@@ -245,12 +263,26 @@ def _live_stats(job_id: str) -> dict:
     return {}
 
 
-def _start(job_id: str, network: str):
-    crawler = _make_crawler(job_id, network)
-    _crawlers[job_id] = crawler
-    meta = store.get_meta(job_id)
-    threads = int(meta.get("threads", 1))
-    threading.Thread(target=crawler.run, kwargs={"threads": threads}, daemon=True).start()
+_start_lock = threading.Lock()
+_job_threads: dict[str, threading.Thread] = {}
+
+
+def _start(job_id: str, network: str, retry: bool = False):
+    with _start_lock:
+        previous = _job_threads.get(job_id)
+        if previous and previous.is_alive():
+            raise HTTPException(409, "Job is still running or stopping")
+        job = store.get_job(job_id)
+        if job["total_saved"] and not os.path.isfile(job["output_file"]):
+            raise HTTPException(409, "Restore the existing CSV before resuming")
+        if retry:
+            store.requeue_failed(job_id)
+        crawler = _make_crawler(job_id, network)
+        _crawlers[job_id] = crawler
+        threads = int(store.get_meta(job_id).get("threads", 1))
+        worker = threading.Thread(target=crawler.run, kwargs={"threads": threads}, daemon=True)
+        _job_threads[job_id] = worker
+        worker.start()
 
 
 def _pause(job_id: str):
@@ -262,7 +294,7 @@ def _pause(job_id: str):
 
 # ── Models ─────────────────────────────────────────────────────────────────────
 
-class CreateJobRequest(BaseModel):
+class ScanSettings(BaseModel):
     network: str
     pattern: str = "0?????????"
     x_csrf_token: str = ""
@@ -272,6 +304,10 @@ class CreateJobRequest(BaseModel):
     no_proxy: bool = False
     isdn_type: int = 2          # Viettel only: 2 = trả trước, 22 = trả sau
     token: str = ""             # Vietnamobile only: URL token (?token=...)
+
+
+class CreateJobRequest(ScanSettings):
+    pass
 
 
 class ResumeJobRequest(BaseModel):
@@ -341,7 +377,8 @@ def delete_viettel_session():
 @app.post("/api/viettel/auto-session")
 async def viettel_auto_session(no_proxy: bool = False):
     """Launch headless browser to auto-fetch Viettel credentials (with or without proxy)."""
-    import traceback
+    if not no_proxy:
+        _proxy_settings(load_config())
     try:
         creds = await async_fetch_viettel_credentials(no_proxy=no_proxy)
         return {
@@ -350,10 +387,8 @@ async def viettel_auto_session(no_proxy: bool = False):
             "proxy_session_id": creds["proxy_session_id"],
         }
     except Exception as e:
-        tb = traceback.format_exc()
-        print(f"[AUTO-SESSION ERROR] {type(e).__name__}: {e}\n{tb}", flush=True)
         status = 400 if isinstance(e, RuntimeError) else 500
-        raise HTTPException(status_code=status, detail=f"{type(e).__name__}: {e}")
+        raise HTTPException(status_code=status, detail=describe_error(e))
 
 
 @app.get("/api/viettel/auto-session/stream")
@@ -362,7 +397,6 @@ async def viettel_auto_session_stream(force: bool = False, no_proxy: bool = Fals
     With no_proxy=true, launches the browser directly (no proxy)."""
     import json as _json
     import concurrent.futures
-    import traceback as _tb
     from core.viettel_auth import _build_proxy_args, _fetch_credentials, save_session_cache
 
     queue: asyncio.Queue = asyncio.Queue()
@@ -390,9 +424,7 @@ async def viettel_auto_session_stream(force: bool = False, no_proxy: bool = Fals
                 proxy_server = proxy_user = proxy_pass = None
             else:
                 config = load_config()
-                if not config.get("proxy_dns", "").strip():
-                    await queue.put({"type": "error", "msg": "Chưa cấu hình proxy. Vào Settings trước."})
-                    return
+                build_proxies(config)
                 session_id, proxy_server, proxy_user, proxy_pass = _build_proxy_args(config)
                 await queue.put({"type": "step", "msg": f"🔑 Session ID: {session_id}"})
             with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
@@ -409,9 +441,7 @@ async def viettel_auto_session_stream(force: bool = False, no_proxy: bool = Fals
             await queue.put({"type": "step", "msg": f"💾 Session đã cache — dùng được {m}m nữa"})
             await queue.put({"type": "done", "result": result})
         except Exception as e:
-            print(f"[AUTO-SESSION STREAM ERROR] {type(e).__name__}: {e}", flush=True)
-            _tb.print_exc()
-            await queue.put({"type": "error", "msg": f"{type(e).__name__}: {e}"})
+            await queue.put({"type": "error", "msg": describe_error(e)})
 
     asyncio.create_task(run_bg())
 
@@ -433,6 +463,46 @@ async def viettel_auto_session_stream(force: bool = False, no_proxy: bool = Fals
     )
 
 
+def _proxy_settings(cfg: dict):
+    try:
+        return build_proxies(cfg, session_id=uuid.uuid4().hex[:8])
+    except ProxyConfigError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.get("/api/failures")
+def list_failures(source: str = "", thread: str = "", q: str = "", offset: int = 0, limit: int = 10):
+    return request_history.page(source, thread, q, offset, limit)
+
+
+@app.get("/api/failures/{entry_id}")
+def failure_details(entry_id: int):
+    row = request_history.detail(entry_id)
+    if not row:
+        raise HTTPException(404, "Bản ghi đã hết hạn.")
+    return row
+
+
+@app.post("/api/config/test")
+def test_proxy():
+    started = time.monotonic()
+    proxies = _proxy_settings(load_config())
+    try:
+        with requests.Session() as session:
+            session.trust_env = False
+            with session.get("https://example.com/", proxies=proxies, timeout=(5, 8),
+                             stream=True, allow_redirects=False) as response:
+                if not 200 <= response.status_code < 300:
+                    response.content  # Read the failed response before the stream closes.
+                    raise requests.HTTPError(response=response)
+                return {"status": response.status_code}
+    except requests.RequestException as exc:
+        request_history.record("settings", "proxy", None, "test", describe_error(exc), "GET",
+                               "https://example.com/", round((time.monotonic()-started)*1000),
+                               getattr(exc, "response", None))
+        raise HTTPException(502, describe_error(exc)) from exc
+
+
 @app.get("/api/config")
 def get_config():
     return load_config()
@@ -440,6 +510,8 @@ def get_config():
 
 @app.post("/api/config")
 def update_config(config: ProxyConfig):
+    if config.proxy_dns.strip():
+        _proxy_settings(config.model_dump())
     save_config(config.model_dump())
     return {"status": "ok"}
 
@@ -480,15 +552,49 @@ def list_jobs():
     ]
 
 
-@app.post("/api/jobs")
-def create_job(body: CreateJobRequest):
+@app.get("/api/inventory")
+def inventory_report():
+    return {**refresh.report(), **inventory.report()}
+
+
+@app.get("/api/inventory/lookup")
+def lookup_phone(phone: str):
+    if not re.fullmatch(r"[0-9]{9,11}", phone):
+        raise HTTPException(400, "Nhập 9–11 chữ số.")
+    return inventory.lookup(phone)
+
+
+@app.get("/api/inventory/{revision}/export/{group}")
+def export_inventory(revision: str, group: str):
+    chunks = inventory.export(revision, group)
+    try:
+        header = next(chunks)
+    except ValueError as exc:
+        if str(exc) == "STALE":
+            raise HTTPException(409, "Đã có lượt mới. Tải lại trang để xuất kho mới nhất.") from exc
+        raise HTTPException(404, "Không tìm thấy lượt quét hoặc nhóm số.") from exc
+
+    def stream():
+        try:
+            yield header
+            yield from chunks
+        finally:
+            chunks.close()
+
+    return StreamingResponse(stream(), media_type="text/csv", headers={
+        "Content-Disposition": f'attachment; filename="inventory_{revision}_{group}.csv"'
+    })
+
+
+_create_lock = threading.Lock()
+
+
+def _scan_settings(body: ScanSettings):
     if body.network not in ("viettel", "vnpt", "vietnamobile"):
         raise HTTPException(400, "network must be 'viettel', 'vnpt' or 'vietnamobile'")
-    cfg = load_config()
-    # VNPT always requires proxy; Viettel/Vietnamobile only if no_proxy flag is False.
-    needs_proxy = body.network == "vnpt" or not body.no_proxy
-    if needs_proxy and not cfg.get("proxy_dns", "").strip():
-        raise HTTPException(400, "Chưa cấu hình proxy. Vào Settings để nhập proxy trước khi chạy.")
+    needs_proxy = body.network != "vnpt" and not body.no_proxy
+    if needs_proxy:
+        _proxy_settings(load_config())
     if body.network == "viettel" and not body.x_csrf_token.strip():
         raise HTTPException(400, "Viettel yêu cầu x-csrf-token.")
     if body.network == "viettel" and not body.cookie.strip():
@@ -516,8 +622,36 @@ def create_job(body: CreateJobRequest):
         seed = "all"
         meta = {}
     meta["threads"] = max(1, min(50, body.threads))
-    job_id = store.create_job(body.network, seed, meta)
-    _start(job_id, body.network)
+    return seed, meta
+
+
+@app.post("/api/inventory/refresh", status_code=202)
+def refresh_inventory(body: ScanSettings):
+    seed, meta = _scan_settings(body)
+    key = scope({"network": body.network, "pattern": seed, "meta": json.dumps(meta)})
+    if not refresh.start(key, body.network, seed, meta):
+        raise HTTPException(409, "Kho đang được cập nhật.")
+    return {"scope": key}
+
+
+@app.post("/api/inventory/cancel")
+def cancel_inventory():
+    if not refresh.cancel():
+        raise HTTPException(409, "Không có lượt cập nhật có thể dừng.")
+    return {"status": "stopping"}
+
+
+@app.post("/api/jobs")
+def create_job(body: CreateJobRequest):
+    seed, meta = _scan_settings(body)
+    with _create_lock:
+        if any(j["network"] == body.network and j["pattern"] == seed
+               and json.loads(j["meta"] or "{}").get("isdn_type") == meta.get("isdn_type")
+               and j["status"] in ("pending", "running", "paused")
+               for j in store.list_jobs()):
+            raise HTTPException(409, "Đã có job cùng phạm vi. Hãy tiếp tục job hiện tại.")
+        job_id = store.create_job(body.network, seed, meta)
+        _start(job_id, body.network)
     return {"job_id": job_id}
 
 
@@ -545,6 +679,8 @@ def resume_job(job_id: str, body: ResumeJobRequest = ResumeJobRequest()):
         meta["no_proxy"] = body.no_proxy
     if body.token.strip():
         meta["token"] = body.token.strip()
+    if job["network"] != "vnpt" and not meta.get("no_proxy"):
+        _proxy_settings(load_config())
     store.set_meta(job_id, meta)
     _start(job_id, job["network"])
     return {"status": "resuming"}
@@ -567,8 +703,9 @@ def retry_job(job_id: str):
     job = store.get_job(job_id)
     if not job:
         raise HTTPException(404, "Job not found")
-    store.requeue_failed(job_id)
-    _start(job_id, job["network"])
+    if job["network"] != "vnpt" and not store.get_meta(job_id).get("no_proxy"):
+        _proxy_settings(load_config())
+    _start(job_id, job["network"], retry=True)
     return {"status": "retrying"}
 
 
@@ -577,6 +714,7 @@ def delete_job(job_id: str):
     _pause(job_id)
     store.delete_job(job_id)
     _crawlers.pop(job_id, None)
+    _job_threads.pop(job_id, None)
     return {"status": "deleted"}
 
 
@@ -621,14 +759,23 @@ def recent_numbers(limit: int = 60):
             with open(csv_file, "rb") as f:
                 f.seek(0, 2)
                 size = f.tell()
-                f.seek(max(0, size - limit * 14))
+                start = max(0, size - limit * 35)
+                f.seek(start)
+                if start:
+                    f.readline()
                 content = f.read().decode("utf-8", errors="ignore")
                 lines = [ln.strip() for ln in content.split("\n") if ln.strip()]
-                numbers.extend(lines)
+                for ln in lines:
+                    parts = ln.split(",", 1)
+                    phone = parts[0]
+                    time_str = parts[1] if len(parts) > 1 else "[Dữ liệu cũ]"
+                    numbers.append({"phone": phone, "time": time_str})
         except Exception:
             pass
-    seen = dict.fromkeys(numbers)
-    return {"numbers": list(seen)[-limit:]}
+    seen = {}
+    for item in numbers:
+        seen[item["phone"]] = item
+    return {"numbers": list(seen.values())[-limit:]}
 
 
 # ── Data / Explorer ────────────────────────────────────────────────────────────
@@ -649,19 +796,21 @@ def preview_data(body: FilterRequest):
     try:
         fns = [fn for n in body.presets if (fn := resolve_preset(n)) is not None]
         filter_fn = (lambda num: all(fn(num) for fn in fns)) if fns else None
-        numbers: list[str] = []
+        numbers = []
         total = 0
         filtered = 0
         with open(body.file, "r", encoding="utf-8", errors="ignore") as f:
             for line in f:
-                num = line.strip()
+                parts = line.strip().split(",", 1)
+                num = parts[0]
+                time_str = parts[1] if len(parts) > 1 else "[Dữ liệu cũ]"
                 if not num:
                     continue
                 total += 1
                 if filter_fn is None or filter_fn(num):
                     filtered += 1
                     if body.limit == 0 or len(numbers) < body.limit:
-                        numbers.append(num)
+                        numbers.append({"phone": num, "time": time_str})
         return {
             "numbers": numbers,
             "filtered_count": filtered if filter_fn else total,
@@ -688,4 +837,4 @@ if os.path.isdir(_dist):
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("app:app", host="0.0.0.0", port=9000, reload=True)
+    uvicorn.run("app:app", host="127.0.0.1", port=9000, reload=True)

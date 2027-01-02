@@ -57,6 +57,7 @@ class VietnamobileCrawler(BaseCrawler):
     def _ensure_session(self):
         if not hasattr(self._tl, "session"):
             self._tl.session = requests.Session()
+            self._tl.session.trust_env = False
             self._tl.session.headers.update(_HEADERS)
             self._tl.proxy_sid = uuid.uuid4().hex[:8]
             self._tl.last_req  = 0.0
@@ -102,17 +103,16 @@ class VietnamobileCrawler(BaseCrawler):
         try:
             numbers = self._query(prefix)
         except Exception as e:
-            self.logger.error(f"[T{t}] fetch failed prefix={prefix!r}: {e}")
-            self.store.mark_failed(self.job_id, prefix)
+            self._request_failed(prefix, e)
             return
 
         got = len(numbers)
         at_max_depth = len(prefix) >= MAX_SEARCH_DEPTH
 
         if got < self.THRESHOLD or at_max_depth:
-            self._save(numbers)
+            saved = self._save(numbers)
             self.store.mark_done(self.job_id, prefix)
-            self.logger.info(f"[T{t}] leaf prefix={prefix!r} got={got} saved={got}")
+            self.logger.info(f"[T{t}] leaf prefix={prefix!r} got={got} saved={saved}")
         else:
             children = [f"{prefix}{d}" for d in "0123456789"]
             self.store.enqueue(self.job_id, children)
@@ -135,7 +135,7 @@ class VietnamobileCrawler(BaseCrawler):
         if wait > 0:
             time.sleep(wait)
 
-        resp = self._tl.session.post(
+        resp = self._send(self._tl.session.post,
             API_URL,
             params={"controller": "contact", "token": self._token},
             data={"action": "searchNum", "pattern": f"{prefix}*"},
