@@ -126,3 +126,6 @@ Thay tiêu chí cách đều bằng giữ một hàng và tăng nghiêm ngặt h
 
 ## 2027-01-02 — Đã kiểm tra tần suất chữ số
 Đếm đủ 10 vị trí, kiểm tra chéo bằng sắp xếp từng dòng VNPT 6b872522 và Viettel tháng 5. Không có 7 lần trở lên, 65 số đạt 6 lần, 10.104 số đạt 5 lần. Bảng Documents/SIM-lap-5-6.html ngoài repo đã kiểm tra cú pháp JS. Xác nhận còn bán trước khi chọn.
+
+## 2027-01-02 — Đã kiểm tra mẫu 0 ABA ACA ADA
+Không có dòng nào trùng cả 6 vị trí A trong CSV VNPT 6b872522 hoặc inventory.db kể cả khi cho phép các chữ còn lại trùng nhau. Kiểm tra lại khi có dữ liệu mới.
