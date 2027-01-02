@@ -102,3 +102,6 @@ Chromium mặc định trực tiếp hiển thị trang Kho SIM sau 200 → 302 
 
 ## 2027-01-02 15:09 — Kiểm tra giao diện Viettel
 Trang chuyển sang /vx/di-dong/sim-so, tìm 6868 trên SIM thường trả trước và trả sau đều hiện 0 kết quả và yêu cầu thử lại. Chưa xác định yêu cầu phiên của API. Cần đối chiếu tài liệu tích hợp được Viettel cấp.
+
+## 2027-01-02 21:33 — Đã kiểm tra mẫu SIM dễ nhớ
+Quét 5.282.177 dòng data/vnpt_6b872522.csv, tìm được 24 số đối xứng đủ 10 chữ số sau khi thêm số 0 đầu. Đã đối chiếu 12 lựa chọn với CSV và lưu bảng riêng ngoài repo. Tách dữ liệu Viettel cũ trong inventory.db. Cần xác nhận tình trạng còn số trực tiếp với nhà mạng trước khi đăng ký.
