@@ -112,3 +112,16 @@ class ViettelV2Tests(unittest.TestCase):
         with self.assertRaises(CarrierLimitError) as err:
             parse_result(dict(errorCode=1, message="Vượt quá hạn mức tìm kiếm sim số"), self.pattern)
         self.assertTrue(describe_error(err.exception).startswith("RATE_LIMIT"))
+
+    def test_page_size_is_separate_from_threads_and_split_threshold(self):
+        from crawlers.viettel import ViettelCrawler
+        from core.config import VIETTEL_PAGE_SIZE
+        self.assertEqual(VIETTEL_PAGE_SIZE, 45)
+        self.assertEqual(self.c.THRESHOLD, 30)
+        legacy = Mock()
+        legacy._no_proxy = True
+        legacy._tl.last_req = 0
+        ViettelCrawler._post(legacy, self.pattern)
+        self.assertEqual(legacy._send.call_args.kwargs["json"]["page_size"], 45)
+        rows = [dict(isdn=f"03444{i:05d}") for i in range(45)]
+        self.assertEqual(len(parse_result(dict(errorCode=0, data=rows), self.pattern)), 45)

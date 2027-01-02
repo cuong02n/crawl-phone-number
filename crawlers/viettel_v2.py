@@ -10,10 +10,9 @@ from playwright.async_api import async_playwright, TimeoutError as BrowserTimeou
 
 from core.base_crawler import BaseCrawler, SessionExpiredError
 from core.request_errors import CarrierLimitError, SessionSetupError
-from core.config import load_config
+from core.config import VIETTEL_PAGE_SIZE, load_config
 from core.viettel_auth import _build_proxy_args
 
-VIETTEL_THREADS = 45
 PAGE = "https://vietteltelecom.vn/di-dong/sim-so"
 SEARCH = "https://apigami.viettel.vn/mvt-api/myviettel.php/omiSearchSimV2"
 
@@ -65,6 +64,8 @@ def parse_result(data, pattern):
         raise SessionSetupError("V2 có số trùng trong cùng phản hồi.")
     # totalItems is often zero even with 45 rows. Never infer empty from it.
     total = data.get("totalItems", 0)
+    if len(rows) > VIETTEL_PAGE_SIZE:
+        raise SessionSetupError(f"Viettel trả quá {VIETTEL_PAGE_SIZE} số. Kiểm tra page_size.")
     if type(total) is not int or total < 0 or (total > len(rows) and "?" not in pattern):
         raise SessionSetupError("V2 trả thiếu dữ liệu hoặc thay đổi phân trang.")
     return numbers
@@ -95,6 +96,18 @@ class ViettelV2Crawler(BaseCrawler):
                 await asyncio.to_thread(super().run, threads)
             finally:
                 self._pages.clear()
+
+    async def _close_worker(self, num):
+        worker = self._pages.pop(num, None)
+        if worker and worker.page:
+            await worker.page.close()
+
+    def _worker_loop(self, thread_num):
+        try:
+            super()._worker_loop(thread_num)
+        finally:
+            # Live thread reductions must not leave idle Chromium tabs behind.
+            asyncio.run_coroutine_threadsafe(self._close_worker(thread_num), self._loop).result()
 
     async def _action(self, worker, action):
         page = worker.page
@@ -140,7 +153,10 @@ class ViettelV2Crawler(BaseCrawler):
                 pw = await self._stack.enter_async_context(async_playwright())
                 self._browser = await pw.chromium.launch(proxy=proxy)
                 self._stack.push_async_callback(self._browser.close)
-                self._context = await self._browser.new_context()
+                # Viettel's form selects page_size=45 on desktop and 15 on mobile.
+                self._context = await self._browser.new_context(
+                    is_mobile=False, viewport={"width": 1440, "height": 900},
+                )
             if self._stop_event.is_set():
                 raise InterruptedError("V2 stopped")
             worker.page = page = await self._context.new_page()

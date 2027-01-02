@@ -35,7 +35,7 @@ from core.inventory import Inventory, scope
 from core.refresh import Refresh
 from core.job_store import DATA_DIR, JobStatus, JobStore
 from crawlers.viettel import ViettelCrawler
-from crawlers.viettel_v2 import ViettelV2Crawler, search_text, inventory_seeds, VIETTEL_THREADS
+from crawlers.viettel_v2 import ViettelV2Crawler, search_text, inventory_seeds
 from crawlers.vnpt import VNPTCrawler
 from crawlers.vietnamobile import VietnamobileCrawler
 
@@ -280,10 +280,6 @@ def _start(job_id: str, network: str, retry: bool = False):
             raise HTTPException(409, "Restore the existing CSV before resuming")
         if retry:
             store.requeue_failed(job_id)
-        if network == "viettel":
-            meta = store.get_meta(job_id)
-            if meta.get("threads") != VIETTEL_THREADS:
-                store.set_meta(job_id, dict(meta, threads=VIETTEL_THREADS))
         crawler = _make_crawler(job_id, network)
         _crawlers[job_id] = crawler
         threads = int(store.get_meta(job_id).get("threads", 1))
@@ -617,7 +613,7 @@ def _scan_settings(body: ScanSettings, *, inventory=False):
             _proxy_settings(load_config())
         if not 3 <= body.min_prefix_digits <= 10:
             raise HTTPException(400, "Độ sâu V2 phải từ 3 đến 10 chữ số.")
-        return body.pattern, dict(viettel_version="v2", threads=VIETTEL_THREADS,
+        return body.pattern, dict(viettel_version="v2", threads=max(1, min(50, body.threads)),
                                   min_prefix_digits=body.min_prefix_digits,
                                   no_proxy=body.no_proxy, isdn_type=body.isdn_type)
     needs_proxy = body.network != "vnpt" and not body.no_proxy
@@ -649,7 +645,7 @@ def _scan_settings(body: ScanSettings, *, inventory=False):
     else:  # vnpt
         seed = "all"
         meta = {}
-    meta["threads"] = VIETTEL_THREADS if body.network == "viettel" else max(1, min(50, body.threads))
+    meta["threads"] = max(1, min(50, body.threads))
     return seed, meta
 
 
@@ -698,9 +694,7 @@ def resume_job(job_id: str, body: ResumeJobRequest = ResumeJobRequest()):
     if meta.get("viettel_version") == "v2":
         if body.cookie or body.x_csrf_token or body.proxy_session_id:
             raise HTTPException(400, "V2 không nhận phiên V1.")
-    if job["network"] == "viettel":
-        meta["threads"] = VIETTEL_THREADS
-    elif body.threads is not None:
+    if body.threads is not None:
         meta["threads"] = max(1, min(50, body.threads))
     if body.x_csrf_token.strip():
         meta["x_csrf_token"] = body.x_csrf_token.strip()
@@ -726,8 +720,6 @@ def update_threads(job_id: str, body: UpdateThreadsRequest):
     job = store.get_job(job_id)
     if not job:
         raise HTTPException(404, "Job not found")
-    if job["network"] == "viettel":
-        return {"threads": VIETTEL_THREADS}
     meta["threads"] = n
     store.set_meta(job_id, meta)
     c = _crawlers.get(job_id)

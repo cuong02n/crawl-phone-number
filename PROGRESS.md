@@ -138,3 +138,6 @@ Giữ V1. V2 dùng form Chromium, một luồng, giữ số ở cha, tách khi t
 
 ## 2027-01-02 — Đã xác minh 45 luồng Viettel và cập nhật kho V2, thử kho thật bị giới hạn
 Viettel cố định 45 luồng, giữ tách từ 30. Dùng chung Chromium và giãn thao tác tối thiểu 5 giây trong từng lượt vì hai tab độc lập bị báo quá nhanh. Jobs tạm chạy 2 mẫu thật hoàn thành 4 số. Kho tạm bị báo vượt hạn mức, không công bố. Đã kiểm tra 45 luồng bằng dữ liệu giả, cập nhật kho V2 trả trước và trả sau độc lập, 29 test đạt. Đã chạy lại dịch vụ, không thay kho thật. Khi có hạn mức, xác minh cập nhật thực tế trên phạm vi nhỏ theo docs/viettel-v2.md.
+
+## 2027-01-02 — Đã sửa cách hiểu 45 cho Viettel
+Thay quyết định khóa luồng trước đây. V1 và debug gửi page_size=45, V2 chọn desktop theo mã trang (45, mobile 15). Tách từ 30. Khôi phục luồng tùy chọn 1–50 cho Jobs và Kho số V2. 30 kiểm thử đạt, API giữ 7 luồng và chỉnh được khi tiếp tục. Đã khởi động lại. Chưa kiểm tra trực tiếp POST tìm kiếm V2 sau khi chạm hạn mức. Đối chiếu lại khi nhà mạng cấp hạn mức.
