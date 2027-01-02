@@ -120,3 +120,6 @@ Quét 5.282.177 dòng data/vnpt_6b872522.csv, tìm được 24 số đối xứn
 
 ## 2027-01-02 — Đã xác minh hai kiểu lặp tăng
 Thay tiêu chí cách đều bằng giữ một hàng và tăng nghiêm ngặt hàng kia ở ba cặp cuối. VNPT 6b872522 có 4 giữ hàng chục, 414 giữ đơn vị. Viettel trả sau 23/05/2026 có 500 và 675. Không có bốn cặp. Đã kiểm tra cú pháp JS của Documents/SIM-lap-tang-1593.html ngoài repo. Cần kiểm tra còn bán khi chọn.
+
+## 2027-01-02 — Đã kiểm tra lại số có ít chữ số khác nhau
+Ưu tiên cụm lặp rõ và bộ chữ số nhỏ. Quét toàn CSV VNPT và kho Viettel, đối chiếu NumPy với set trên từng dòng. Không có bộ 2. Bộ 3 sau khi bỏ 0 đầu có 415 VNPT, 488 Viettel trả sau, trong đó 17 và 45 tính cả 0. Sửa con số 12 trước đây do dùng tập lọc sẵn. Bảng Documents/SIM-3-chu-so.html ngoài Git đã kiểm tra cú pháp. Xác nhận còn bán trước khi chọn.
