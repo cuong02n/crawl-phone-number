@@ -86,3 +86,38 @@ class InventoryTests(unittest.TestCase):
             self.assertTrue(service.cancel())
             wait()
             self.assertEqual(len(self.db.report()["runs"]), 1)
+
+    def test_viettel_v2_inventory_is_atomic_and_independent(self):
+        from core.refresh import Refresh
+        from crawlers.viettel_v2 import ViettelV2Crawler
+        from core.job_store import JobStore
+        service = Refresh(self.db)
+        root = "0?????????"
+        meta = dict(viettel_version="v2", threads=45, isdn_type=22, no_proxy=True)
+        scope = "viettel:22:" + root
+        def scan(fetch):
+            with patch.object(JobStore, "create_job", side_effect=AssertionError()), \
+                    patch.object(ViettelV2Crawler, "fetch", side_effect=fetch), \
+                    patch("core.job_store.ROOT_DIR", str(self.root)):
+                self.assertTrue(service.start(scope, "viettel", root, meta))
+                deadline = time.monotonic() + 8
+                while service.report()["active"] and time.monotonic() < deadline:
+                    time.sleep(.03)
+                self.assertIsNone(service.report()["active"])
+
+        def numbers(pattern):
+            if pattern == "034???????":
+                return [f"034{i:07d}" for i in range(30)]
+            if pattern.startswith("0340"):
+                return ["0340000001", "0340000030"]
+            return []
+
+        scan(numbers)
+        self.assertIsNone(service.error)
+        run = self.db.report()["runs"][0]
+        self.assertEqual((run["scope"], run["total"]), (scope, 31))
+        scan(lambda pattern: [])
+        self.assertTrue(service.error)
+        scan(lambda pattern: (_ for _ in ()).throw(ValueError("test")) if pattern.startswith("035") else numbers(pattern))
+        self.assertTrue(service.error)
+        self.assertEqual(self.db.report()["runs"], [run])

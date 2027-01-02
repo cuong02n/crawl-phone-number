@@ -1,4 +1,4 @@
-# Viettel V2 cho Jobs
+# Viettel V2 cho Jobs và Kho số
 
 ## Chạy trên máy hiện tại hoặc máy mới
 
@@ -19,10 +19,10 @@ Nếu hai repo không nằm cạnh nhau, đặt `CRAWLER_BACKEND_DIR="E:/My Proj
 ## Chọn phiên bản
 
 1. Mở [Jobs](http://127.0.0.1:3000/projects/phone-crawler/jobs), tạo job, chọn Viettel. Form mặc định V2 · Chromium. Nhập đầu số, ví dụ 034512. Hỗ trợ 3–10 chữ số, bắt đầu bằng 0.
-2. Chọn trả trước hoặc trả sau. Chọn No proxy để dùng kết nối trực tiếp hoặc cấu hình proxy trong Settings. Một job V2 dùng một luồng. Không nhập cookie hay CSRF.
+2. Chọn trả trước hoặc trả sau. Chọn No proxy để dùng kết nối trực tiếp hoặc cấu hình proxy trong Settings. Backend cố định 45 luồng cho Jobs Viettel V1, V2 và Kho số Viettel. Không nhập cookie hay CSRF.
 3. Giữ chế độ tự động để tách từ 30 số. Nếu muốn kiểm tra cả 10 đầu số con của 03444 bất kể kết quả cha, nhập 03444 và chọn độ dài tối thiểu 6. Độ dài tính cả số 0. Chênh một chữ số cần tối thiểu 11 lần tìm, hai chữ số cần 111 lần. Độ sâu lớn có thể tạo hàng triệu lượt. Nên thử phạm vi nhỏ trước.
 4. Bấm bắt đầu. Xem log trong chi tiết job. got là số dòng nhận, saved là số mới lưu, children là số nhánh sinh thêm. Tiến độ tính theo mẫu và tổng mẫu có thể tăng. Tạm dừng rồi tiếp tục dùng lại phiên bản và hàng đợi đã lưu, trình duyệt được tạo lại.
-5. Xem CSV trong Data hoặc crawl-phone-number/data/viettel_<job_id>.csv, mỗi dòng gồm số đủ 10 chữ số và thời điểm lưu. Jobs và Kho số độc lập. V2 chưa bật cho cập nhật Kho số vì chưa có bảo đảm quét đầy đủ. Không dùng CSV của một đầu số để thay cả kho.
+5. Xem CSV trong Data hoặc crawl-phone-number/data/viettel_<job_id>.csv, mỗi dòng gồm số đủ 10 chữ số và thời điểm lưu. Jobs và Kho số độc lập. Kho số chạy V2 trong bộ đệm riêng. Không dùng CSV của một đầu số để thay cả kho.
 
 Chọn V1 · Laravel để dùng [luồng cũ](viettel-flow.md). Job cũ không có trường phiên bản vẫn chạy V1. V1 có thể không nhận được laravel_session trên trang hiện tại. Không tự chuyển job V1 đang dở sang V2. Tạo job riêng sau khi giải quyết job trùng phạm vi còn hoạt động.
 
@@ -31,11 +31,23 @@ Chọn V1 · Laravel để dùng [luồng cũ](viettel-flow.md). Job cũ không 
 Ví dụ sau tạo job thật. Chỉ chạy một lần nếu chưa tạo trên giao diện.
 
 ```powershell
-$body = @{ network='viettel'; viettel_version='v2'; pattern='034512????'; isdn_type=2; no_proxy=$true; threads=1; min_prefix_digits=3 }
+$body = @{ network='viettel'; viettel_version='v2'; pattern='034512????'; isdn_type=2; no_proxy=$true; threads=45; min_prefix_digits=3 }
 Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:9000/api/jobs' -ContentType 'application/json' -Body ($body | ConvertTo-Json)
 ```
 
-API nhận đúng 10 ký tự, các dấu ? chỉ đứng cuối. isdn_type là 2 cho trả trước và 22 cho trả sau. min_prefix_digits từ 3 đến 10, mặc định 3. Bỏ viettel_version khi tạo qua API sẽ dùng V1 để tương thích client cũ. Dùng GET /api/jobs xem trạng thái và POST /api/jobs/{job_id}/pause hoặc /resume để điều khiển. V2 không nhận phiên V1 khi resume. Không đổi số luồng V2. POST /api/inventory/refresh từ chối V2.
+API nhận đúng 10 ký tự, các dấu ? chỉ đứng cuối. isdn_type là 2 cho trả trước và 22 cho trả sau. min_prefix_digits từ 3 đến 10, mặc định 3. Bỏ viettel_version khi tạo qua API sẽ dùng V1 để tương thích client cũ. Dùng GET /api/jobs xem trạng thái và POST /api/jobs/{job_id}/pause hoặc /resume để điều khiển. V2 không nhận phiên V1 khi resume. Backend đặt lại 45 luồng cho Viettel khi tạo, tiếp tục hoặc thử lại. POST /api/inventory/refresh luôn chọn V2 cho Viettel.
+
+## Cập nhật Kho số
+
+Vào [Kho số](http://127.0.0.1:3000/projects/phone-crawler/inventory), chọn Viettel trả trước hoặc trả sau rồi bấm cập nhật. Chọn kết nối trực tiếp hoặc cấu hình proxy trong Settings. Không gọi auto-session V1. Cập nhật kho không tạo Job và không nhập CSV của Jobs. Mỗi lần cập nhật có hàng đợi, CSV và chỉ mục loại trùng tạm riêng.
+
+API POST /api/inventory/refresh nhận cùng các trường như Jobs. Dùng pattern `0?????????` cho kho toàn mạng. Giữ khóa phạm vi cũ theo loại thuê bao và mẫu, kể cả khi client cũ bỏ trường phiên bản. V2 mở rộng phạm vi gốc theo 03, 08, 09 như V1, mỗi nhóm thành 10 đầu số ba chữ số để dùng form tìm kiếm. Mẫu hẹp tạo phạm vi riêng. GET /api/inventory trả active.threads, tiến độ, lỗi và phiên bản dữ liệu đã công bố. POST /api/inventory/cancel hủy lượt đang quét trước khi công bố.
+
+Kho cũ được giữ nếu hủy, gặp lỗi, còn mẫu chưa xử lý hoặc toàn lượt không thu được số. Sau khi quét xong, chỉ cập nhật đúng phạm vi đã chọn trong một giao dịch. Số không thấy ở lượt này được đánh dấu thiếu, không xóa lịch sử. Đủ hàng đợi không bảo đảm nhà mạng đã trả mọi số.
+
+## Luồng và giới hạn
+
+45 là số luồng xử lý hàng đợi, ngưỡng tách vẫn là 30 số. Khi chỉ có một mẫu, chỉ một luồng có việc. V2 dùng chung một Chromium và một phiên cho mỗi lượt quét, mỗi luồng có trang riêng khi có việc. Để tránh các trang gửi dồn, thời điểm bắt đầu hai thao tác tìm hoặc chuyển trang cách nhau tối thiểu 5 giây trong một lượt. 45 luồng không tương đương 45 yêu cầu đồng thời. Không khởi chạy nhiều lượt để tăng tốc. Khi có RATE_LIMIT, dừng và chờ nhà mạng cấp lại hạn mức. Không có thời gian đặt lại đã xác nhận.
 
 ## Cách xử lý kết quả và lỗi
 

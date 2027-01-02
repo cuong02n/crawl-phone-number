@@ -226,6 +226,10 @@ class BaseCrawler(ABC):
         t = getattr(self._tl, 'num', 1)
         try:
             numbers = self.fetch(pattern)
+        except InterruptedError as exc:
+            if not self._stop_event.is_set():
+                self._request_failed(pattern, exc)
+            return
         except SessionExpiredError as e:
             reason = describe_error(e.__cause__ or e)
             if reason.startswith("SessionExpiredError"):

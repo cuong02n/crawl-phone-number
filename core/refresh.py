@@ -7,7 +7,7 @@ import tempfile
 import threading
 import uuid
 
-from crawlers.viettel import ViettelCrawler
+from crawlers.viettel_v2 import ViettelV2Crawler, inventory_seeds
 from crawlers.vnpt import VNPTCrawler
 from crawlers.vietnamobile import VietnamobileCrawler
 
@@ -19,7 +19,8 @@ class ScanBuffer:
         self.cancelled = False
         self.meta = meta
         self.folder = folder
-        self.pending = deque([pattern])
+        roots = inventory_seeds(pattern) if network == "viettel" else [pattern]
+        self.pending = deque(roots)
         self.lock = threading.Lock()
         self.done = self.failed = self.saved = self.processing = 0
         self.state = dict(network=network, pattern=pattern, status="pending", fail_reason="")
@@ -63,7 +64,11 @@ class ScanBuffer:
                 return self.pending.popleft()
 
     def mark_done(self, _, pattern):
+        self.finish_with_children(_, pattern, [])
+
+    def finish_with_children(self, _, pattern, children):
         with self.lock:
+            self.pending.extend(children)
             self.done += 1
             self.processing -= 1
 
@@ -97,7 +102,7 @@ class Refresh:
             active = None
             if self.current:
                 key, buf = self.current
-                active = dict(scope=key, **buf.get_progress(None),
+                active = dict(scope=key, threads=buf.meta["threads"], **buf.get_progress(None),
                               publishing=buf.state["status"] == "completed")
             return dict(active=active, error=self.error)
 
@@ -128,7 +133,7 @@ class Refresh:
         error = None
         try:
             with folder:
-                cls = {"vnpt": VNPTCrawler, "viettel": ViettelCrawler,
+                cls = {"vnpt": VNPTCrawler, "viettel": ViettelV2Crawler,
                        "vietnamobile": VietnamobileCrawler}[buf.state["network"]]
                 crawler = cls(revision, buf)
                 try:

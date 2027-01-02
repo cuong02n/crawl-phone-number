@@ -135,3 +135,6 @@ Chromium trực tiếp không có laravel_session sau hơn 60 giây. Trang mới
 
 ## 2027-01-02 — Đã xác minh Viettel V2 cho Jobs
 Giữ V1. V2 dùng form Chromium, một luồng, giữ số ở cha, tách khi từ 30 dòng, khi tổng báo thiếu hoặc chưa đủ độ sâu tùy chọn. Kiểm thử SQLite giả lập cha 40, con 20/30/20. Đã sửa hộp thoại rỗng chặn lần tìm sau. Thử trực tiếp trả trước 03444* và 10 nhánh con được cùng 24 số, không chênh lệch. Job tạm 034512 trả trước lưu 1, trả sau 12. 26 test đạt. Xem docs/viettel-v2.md. Chưa kiểm tra proxy hoặc độ phủ toàn mạng, giữ cập nhật kho độc lập V1.
+
+## 2027-01-02 — Đã xác minh 45 luồng Viettel và cập nhật kho V2, thử kho thật bị giới hạn
+Viettel cố định 45 luồng, giữ tách từ 30. Dùng chung Chromium và giãn thao tác tối thiểu 5 giây trong từng lượt vì hai tab độc lập bị báo quá nhanh. Jobs tạm chạy 2 mẫu thật hoàn thành 4 số. Kho tạm bị báo vượt hạn mức, không công bố. Đã kiểm tra 45 luồng bằng dữ liệu giả, cập nhật kho V2 trả trước và trả sau độc lập, 29 test đạt. Đã chạy lại dịch vụ, không thay kho thật. Khi có hạn mức, xác minh cập nhật thực tế trên phạm vi nhỏ theo docs/viettel-v2.md.

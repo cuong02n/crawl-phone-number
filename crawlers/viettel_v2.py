@@ -1,19 +1,30 @@
 """Viettel V2. Search through the public SIM form, using its own response."""
+import asyncio
 import re
 import time
-from contextlib import ExitStack
-
+from contextlib import AsyncExitStack
+from types import SimpleNamespace
 
 import requests
-from playwright.sync_api import sync_playwright, TimeoutError as BrowserTimeout
+from playwright.async_api import async_playwright, TimeoutError as BrowserTimeout
 
 from core.base_crawler import BaseCrawler, SessionExpiredError
-from core.request_errors import SessionSetupError
+from core.request_errors import CarrierLimitError, SessionSetupError
 from core.config import load_config
 from core.viettel_auth import _build_proxy_args
 
+VIETTEL_THREADS = 45
 PAGE = "https://vietteltelecom.vn/di-dong/sim-so"
 SEARCH = "https://apigami.viettel.vn/mvt-api/myviettel.php/omiSearchSimV2"
+
+
+def inventory_seeds(pattern):
+    """Keep the original scope key but search at least three digits per request."""
+    if pattern in ("0?????????", "03????????", "08????????", "09????????"):
+        prefixes = ("03", "08", "09") if pattern == "0?????????" else (pattern[:2],)
+        return [prefix + digit + "???????" for prefix in prefixes for digit in "0123456789"]
+    search_text(pattern)
+    return [pattern]
 
 
 def search_text(pattern):
@@ -22,14 +33,23 @@ def search_text(pattern):
     return pattern.rstrip("?") + ("*" if "?" in pattern else "")
 
 
-def parse_result(data, pattern):
-    search_text(pattern)
+def check_response(data):
     if not isinstance(data, dict):
         raise SessionSetupError("V2 thiếu đối tượng JSON.")
+    message = str(data.get("message", "")).casefold()
+    if "hạn mức" in message:
+        raise CarrierLimitError("Vượt quá hạn mức tìm kiếm SIM Viettel. Chờ hạn mức được cấp lại.")
+    if "quá nhanh" in message:
+        raise CarrierLimitError("Viettel báo thao tác quá nhanh. Hãy chờ trước khi tiếp tục.")
     if data.get("request_captcha") not in (0, "0", None):
         raise SessionSetupError("Viettel yêu cầu xác minh. Đã dừng job V2.")
     if data.get("errorCode") not in (0, "0"):
         raise SessionSetupError("Viettel V2 trả mã lỗi hoặc thiếu errorCode.")
+
+
+def parse_result(data, pattern):
+    search_text(pattern)
+    check_response(data)
     rows = data.get("data")
     if not isinstance(rows, list):
         raise SessionSetupError("V2 thiếu danh sách data.")
@@ -58,87 +78,117 @@ class ViettelV2Crawler(BaseCrawler):
         self.min_digits = meta.get("min_prefix_digits", 3)
         self._postpaid = meta["isdn_type"] == 22
 
-    def _worker_loop(self, thread_num):
-        with ExitStack() as stack:
-            self._tl.stack = stack
-            self._tl.page = None
-            super()._worker_loop(thread_num)
+    def run(self, threads=1):
+        # All Playwright objects belong to this loop. Only plain results cross threads.
+        asyncio.run(self._run_browser(threads))
 
-    def _action(self, page, action):
+    async def _run_browser(self, threads):
+        self._loop = asyncio.get_running_loop()
+        self._browser = None
+        self._launch_lock = asyncio.Lock()
+        self._action_lock = asyncio.Lock()
+        self._next_action = 0
+        self._pages = {}
+        async with AsyncExitStack() as stack:
+            self._stack = stack
+            try:
+                await asyncio.to_thread(super().run, threads)
+            finally:
+                self._pages.clear()
+
+    async def _action(self, worker, action):
+        page = worker.page
+
         def matches(response):
             return response.request.method == "POST" and response.url.split("?")[0] == SEARCH
 
-        if hasattr(self._tl, "last_response"):
-            time.sleep(max(0, 5 - (time.monotonic() - self._tl.last_response)))
+        # All tabs share the same site session. Space actions across the entire scan.
+        async with self._action_lock:
+            while not self._stop_event.is_set() and time.monotonic() < self._next_action:
+                await asyncio.sleep(0.1)
+            if self._stop_event.is_set():
+                raise InterruptedError("V2 stopped")
+            self._next_action = time.monotonic() + 5
         start = time.monotonic()
-        self._tl.request = dict(method="POST", url=SEARCH)
-        with page.expect_response(matches) as pending:
-            action()
-        response = pending.value
-        self._tl.last_response = time.monotonic()
+        worker.request.update(method="POST", url=SEARCH)
+        async with page.expect_response(matches) as pending:
+            await action()
+        response = await pending.value
         snapshot = requests.Response()
         snapshot.status_code = response.status
         snapshot.headers["Content-Type"] = response.headers.get("content-type", "")
-        snapshot._content = response.body()
-        self._tl.request.update(response=snapshot, duration=round((time.monotonic()-start)*1000))
+        snapshot._content = await response.body()
+        worker.request.update(response=snapshot, duration=round((time.monotonic()-start)*1000))
+        if response.status == 429:
+            raise CarrierLimitError("Viettel HTTP 429. Chờ trước khi tiếp tục.")
         if response.status != 200:
             raise SessionSetupError(f"Viettel V2 HTTP {response.status}.")
         try:
             result = snapshot.json()
         except ValueError:
             raise SessionSetupError("Viettel V2 không trả JSON.") from None
-        if not isinstance(result, dict) or result.get("request_captcha") not in (0, "0", None):
-            raise SessionSetupError("Viettel yêu cầu xác minh hoặc đã đổi phản hồi.")
-        if "quá nhanh" in str(result.get("message", "")).lower():
-            raise SessionSetupError("Viettel báo thao tác quá nhanh. Đã dừng, hãy chờ trước khi tiếp tục.")
-        if result.get("errorCode") not in (0, "0"):
-            raise SessionSetupError("Viettel V2 từ chối yêu cầu. Kiểm tra lịch sử lỗi.")
+        check_response(result)
         return result
 
-    def _open(self):
-        proxy = None
-        if not self._no_proxy:
-            _, server, username, password = _build_proxy_args(load_config())
-            proxy = dict(server=server, username=username, password=password)
-        pw = self._tl.stack.enter_context(sync_playwright())
-        browser = pw.chromium.launch(proxy=proxy)
-        self._tl.stack.callback(browser.close)
-        page = browser.new_page()
+    async def _open(self, worker):
+        async with self._launch_lock:
+            if self._browser is None:
+                proxy = None
+                if not self._no_proxy:
+                    _, server, username, password = _build_proxy_args(load_config())
+                    proxy = dict(server=server, username=username, password=password)
+                pw = await self._stack.enter_async_context(async_playwright())
+                self._browser = await pw.chromium.launch(proxy=proxy)
+                self._stack.push_async_callback(self._browser.close)
+                self._context = await self._browser.new_context()
+            if self._stop_event.is_set():
+                raise InterruptedError("V2 stopped")
+            worker.page = page = await self._context.new_page()
         page.set_default_timeout(30000)
-        self._action(page, lambda: page.goto(PAGE, wait_until="domcontentloaded"))
-        self._action(page, page.get_by_text("Sim thường", exact=True).filter(visible=True).first.click)
+        await self._action(worker, lambda: page.goto(PAGE, wait_until="domcontentloaded"))
+        await self._action(worker, page.get_by_text("Sim thường", exact=True).filter(visible=True).first.click)
         # Both checkboxes can be selected. Pick the requested one before clearing the other.
         labels = ["Trả trước", "Trả sau"]
         if self._postpaid:
             labels.reverse()
         for label in labels:
-            self._select(page, label, label == labels[0])
+            await self._select(page, label, label == labels[0])
         return page
 
     @staticmethod
-    def _select(page, label, wanted):
+    async def _select(page, label, wanted):
         control = page.locator("label:visible").filter(has_text=re.compile("^" + label + "$"))
         check = control.locator('input[type="checkbox"]')
-        if check.is_checked() != wanted:
-            control.get_by_text(label, exact=True).click()
-        if check.is_checked() != wanted:
+        if await check.is_checked() != wanted:
+            await control.get_by_text(label, exact=True).click()
+        if await check.is_checked() != wanted:
             raise SessionSetupError("Không xác nhận được loại thuê bao " + label)
 
-    def fetch(self, pattern):
-        query = search_text(pattern)
+    async def _search(self, num, pattern, request):
+        worker = self._pages.setdefault(num, SimpleNamespace(page=None))
+        worker.request = request
         try:
-            if self._tl.page is None:
-                self._tl.page = self._open()
-            page = self._tl.page
-            self._select(page, "Trả trước", not self._postpaid)
-            self._select(page, "Trả sau", self._postpaid)
-            page.locator('input[type=text]:visible').fill(query)
+            page = worker.page or await self._open(worker)
+            await self._select(page, "Trả trước", not self._postpaid)
+            await self._select(page, "Trả sau", self._postpaid)
+            await page.locator('input[type=text]:visible').fill(search_text(pattern))
             button = page.get_by_text("Tìm kiếm", exact=True).filter(visible=True).first
-            data = self._action(page, button.click)
-            self._tl.total = data.get("totalItems", 0)
+            data = await self._action(worker, button.click)
             numbers = parse_result(data, pattern)
             if not numbers:
-                self._close_empty_result(page)
+                await self._close_empty_result(page)
+            return numbers, data.get("totalItems", 0)
+        except Exception:
+            if worker.page:
+                page, worker.page = worker.page, None
+                await page.close()
+            raise
+
+    def fetch(self, pattern):
+        self._tl.request = {}
+        try:
+            task = self._search(self._tl.num, pattern, self._tl.request)
+            numbers, self._tl.total = asyncio.run_coroutine_threadsafe(task, self._loop).result()
             return numbers
         except SessionSetupError as error:
             raise SessionExpiredError(str(error)) from error
@@ -147,17 +197,17 @@ class ViettelV2Crawler(BaseCrawler):
             raise SessionExpiredError(str(error)) from error
 
     @staticmethod
-    def _close_empty_result(page):
+    async def _close_empty_result(page):
         # An empty search leaves the previous table behind a blocking dialog.
         dialog = page.get_by_role("dialog").filter(has_text="Không có dữ liệu. Vui lòng thử lại.")
         try:
-            dialog.wait_for(state="visible", timeout=2500)
+            await dialog.wait_for(state="visible", timeout=2500)
         except BrowserTimeout:
-            if page.get_by_role("dialog").count():
+            if await page.get_by_role("dialog").count():
                 raise SessionSetupError("V2 gặp thông báo chưa nhận diện. Kiểm tra trang Viettel.")
             return
-        dialog.get_by_text("Quay lại", exact=True).click()
-        dialog.wait_for(state="hidden")
+        await dialog.get_by_text("Quay lại", exact=True).click()
+        await dialog.wait_for(state="hidden")
 
     def _accept_result(self, pattern, numbers):
         # A short response can be a sample. Keep parent-only numbers too.
@@ -169,5 +219,5 @@ class ViettelV2Crawler(BaseCrawler):
         children = [(prefix + digit).ljust(10, "?") for digit in "0123456789"] if split else []
         saved = self._save(numbers)
         self.store.finish_with_children(self.job_id, pattern, children)
-        self.logger.info("[T1] V2 pattern=%s got=%d saved=%d children=%d",
-                         pattern, len(numbers), saved, len(children))
+        self.logger.info("[T%s] V2 pattern=%s got=%d saved=%d children=%d",
+                         getattr(self._tl, "num", 1), pattern, len(numbers), saved, len(children))

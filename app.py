@@ -35,7 +35,7 @@ from core.inventory import Inventory, scope
 from core.refresh import Refresh
 from core.job_store import DATA_DIR, JobStatus, JobStore
 from crawlers.viettel import ViettelCrawler
-from crawlers.viettel_v2 import ViettelV2Crawler, search_text
+from crawlers.viettel_v2 import ViettelV2Crawler, search_text, inventory_seeds, VIETTEL_THREADS
 from crawlers.vnpt import VNPTCrawler
 from crawlers.vietnamobile import VietnamobileCrawler
 
@@ -280,6 +280,10 @@ def _start(job_id: str, network: str, retry: bool = False):
             raise HTTPException(409, "Restore the existing CSV before resuming")
         if retry:
             store.requeue_failed(job_id)
+        if network == "viettel":
+            meta = store.get_meta(job_id)
+            if meta.get("threads") != VIETTEL_THREADS:
+                store.set_meta(job_id, dict(meta, threads=VIETTEL_THREADS))
         crawler = _make_crawler(job_id, network)
         _crawlers[job_id] = crawler
         threads = int(store.get_meta(job_id).get("threads", 1))
@@ -594,23 +598,26 @@ def export_inventory(revision: str, group: str):
 _create_lock = threading.Lock()
 
 
-def _scan_settings(body: ScanSettings):
+def _scan_settings(body: ScanSettings, *, inventory=False):
     if body.network not in ("viettel", "vnpt", "vietnamobile"):
         raise HTTPException(400, "network must be 'viettel', 'vnpt' or 'vietnamobile'")
     if body.viettel_version not in ("v1", "v2"):
         raise HTTPException(400, "viettel_version phải là v1 hoặc v2.")
-    if body.viettel_version == "v2":
-        if body.network != "viettel" or body.isdn_type not in (2, 22) or body.threads != 1:
-            raise HTTPException(400, "V2 chỉ dùng cho Viettel, loại 2 hoặc 22 và 1 luồng.")
+    if body.viettel_version == "v2" or (inventory and body.network == "viettel"):
+        if body.network != "viettel" or body.isdn_type not in (2, 22):
+            raise HTTPException(400, "V2 chỉ dùng cho Viettel, loại 2 hoặc 22.")
         try:
-            search_text(body.pattern)
+            if inventory:
+                inventory_seeds(body.pattern)
+            else:
+                search_text(body.pattern)
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
         if not body.no_proxy:
             _proxy_settings(load_config())
         if not 3 <= body.min_prefix_digits <= 10:
             raise HTTPException(400, "Độ sâu V2 phải từ 3 đến 10 chữ số.")
-        return body.pattern, dict(viettel_version="v2", threads=1,
+        return body.pattern, dict(viettel_version="v2", threads=VIETTEL_THREADS,
                                   min_prefix_digits=body.min_prefix_digits,
                                   no_proxy=body.no_proxy, isdn_type=body.isdn_type)
     needs_proxy = body.network != "vnpt" and not body.no_proxy
@@ -642,15 +649,13 @@ def _scan_settings(body: ScanSettings):
     else:  # vnpt
         seed = "all"
         meta = {}
-    meta["threads"] = max(1, min(50, body.threads))
+    meta["threads"] = VIETTEL_THREADS if body.network == "viettel" else max(1, min(50, body.threads))
     return seed, meta
 
 
 @app.post("/api/inventory/refresh", status_code=202)
 def refresh_inventory(body: ScanSettings):
-    if body.viettel_version != "v1":
-        raise HTTPException(400, "Viettel V2 hiện chỉ hỗ trợ Jobs, không thay thế kho.")
-    seed, meta = _scan_settings(body)
+    seed, meta = _scan_settings(body, inventory=True)
     key = scope({"network": body.network, "pattern": seed, "meta": json.dumps(meta)})
     if not refresh.start(key, body.network, seed, meta):
         raise HTTPException(409, "Kho đang được cập nhật.")
@@ -691,11 +696,11 @@ def resume_job(job_id: str, body: ResumeJobRequest = ResumeJobRequest()):
         raise HTTPException(404, "Job not found")
     meta = store.get_meta(job_id)
     if meta.get("viettel_version") == "v2":
-        if body.threads not in (None, 1):
-            raise HTTPException(400, "Viettel V2 chỉ dùng 1 luồng.")
         if body.cookie or body.x_csrf_token or body.proxy_session_id:
             raise HTTPException(400, "V2 không nhận phiên V1.")
-    if body.threads is not None:
+    if job["network"] == "viettel":
+        meta["threads"] = VIETTEL_THREADS
+    elif body.threads is not None:
         meta["threads"] = max(1, min(50, body.threads))
     if body.x_csrf_token.strip():
         meta["x_csrf_token"] = body.x_csrf_token.strip()
@@ -718,8 +723,11 @@ def resume_job(job_id: str, body: ResumeJobRequest = ResumeJobRequest()):
 def update_threads(job_id: str, body: UpdateThreadsRequest):
     n = max(1, min(50, body.threads))
     meta = store.get_meta(job_id)
-    if meta.get("viettel_version") == "v2" and n != 1:
-        raise HTTPException(400, "Viettel V2 chỉ dùng 1 luồng.")
+    job = store.get_job(job_id)
+    if not job:
+        raise HTTPException(404, "Job not found")
+    if job["network"] == "viettel":
+        return {"threads": VIETTEL_THREADS}
     meta["threads"] = n
     store.set_meta(job_id, meta)
     c = _crawlers.get(job_id)

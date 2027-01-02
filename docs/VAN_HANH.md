@@ -1,6 +1,6 @@
 # Vận hành Phone Crawler trên Windows
 
-**Jobs Viettel** · [Hướng dẫn V2 và cách quay lại V1](viettel-v2.md). Giao diện mặc định V2 cho job mới. Tài liệu về cookie và Laravel chỉ áp dụng cho V1. Cập nhật Kho số vẫn dùng luồng riêng V1.
+**Jobs Viettel** · [Hướng dẫn V2 và cách quay lại V1](viettel-v2.md). Giao diện mặc định V2 cho job mới. Tài liệu về cookie và Laravel chỉ áp dụng cho V1. Kho số Viettel dùng V2 độc lập. Viettel dùng 45 luồng, ngưỡng tách 30 số.
 
 ## Chạy cả Phone Crawler bằng một lệnh
 
@@ -38,8 +38,8 @@ Giữ hai terminal mở. Bản local tạm bỏ Admin Token, có thể thao tác
 ## Cập nhật kho định kỳ
 
 1. Vào [Kho số](http://127.0.0.1:3000/projects/phone-crawler/inventory), ghi nhận mốc thời gian và số lượng trên thẻ. Chọn **Cập nhật dữ liệu**. Nếu chưa có thẻ, dùng **Chọn kho cần cập nhật**.
-2. Chọn đúng nhà mạng và loại thuê bao. VNPT dùng kết nối trực tiếp. Viettel V1 thử lấy phiên. Vietnamobile cần token nhà mạng. Khi dùng proxy, lưu và kiểm tra trong Settings trước.
-3. Bắt đầu với 1 luồng. Nhấn **Bắt đầu cập nhật** để quét toàn bộ phạm vi. Mỗi lần chỉ cập nhật một kho. Không cần tạo job. Không có lịch chạy tự động.
+2. Chọn đúng nhà mạng và loại thuê bao. VNPT dùng kết nối trực tiếp. Viettel dùng V2 với 45 luồng. Vietnamobile cần token nhà mạng. Khi dùng proxy, lưu và kiểm tra trong Settings trước.
+3. Viettel cố định 45 luồng. Với nhà mạng khác có thể bắt đầu với 1 luồng. Nhấn **Bắt đầu cập nhật** để quét toàn bộ phạm vi. Mỗi lần chỉ cập nhật một kho. Không cần tạo job. Không có lịch chạy tự động.
 4. Theo dõi số mẫu chờ, số đã nhận và lỗi. Có thể đóng tab và quay lại khi backend còn chạy. Tránh để máy ngủ. Nếu cần hủy, chọn **Dừng cập nhật** trước giai đoạn đối chiếu. Lượt dừng, lỗi hoặc trống giữ nguyên kho trước, lần sau phải chạy từ đầu.
 5. Xác nhận thành công bằng mốc mới trong **Lịch sử cập nhật**. Chọn **Tải CSV** để lấy toàn bộ kho hoặc chọn nhóm có số liệu để tải riêng. Nhập cột phone dưới dạng văn bản để giữ số 0 đầu. Số không còn thấy chưa chắc đã bán.
 6. Để tra một số, nhập 9–11 chữ số rồi chọn **Tra cứu**. Kết quả phản ánh lần cập nhật thành công gần nhất.

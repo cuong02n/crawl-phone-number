@@ -1,10 +1,11 @@
+import asyncio
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import core.job_store as db
-from core.request_errors import SessionSetupError
+from core.request_errors import CarrierLimitError, SessionSetupError, describe_error
 from crawlers.viettel_v2 import ViettelV2Crawler, parse_result, search_text
 
 
@@ -77,7 +78,9 @@ class ViettelV2Tests(unittest.TestCase):
     def test_empty_dialog_closed_before_next_search(self):
         page = Mock()
         dialog = page.get_by_role.return_value.filter.return_value
-        self.c._close_empty_result(page)
+        dialog.wait_for = AsyncMock()
+        dialog.get_by_text.return_value.click = AsyncMock()
+        asyncio.run(self.c._close_empty_result(page))
         dialog.get_by_text.assert_called_once_with("Quay lại", exact=True)
         dialog.get_by_text.return_value.click.assert_called_once()
         dialog.wait_for.assert_called_with(state="hidden")
@@ -87,3 +90,25 @@ class ViettelV2Tests(unittest.TestCase):
         self.c.run()
         self.assertEqual(self.store.get_progress(self.jid)["done"], 1)
         self.assertEqual(self.store.get_job(self.jid)["total_saved"], 24)
+
+    def test_45_workers_share_loop_without_crossing_results(self):
+        # Hold the first batch until every worker has picked a different task.
+        self.store.enqueue(self.jid, [f"035{i:02d}?????" for i in range(44)])
+        workers = set()
+        async def search(num, pattern, request):
+            workers.add(num)
+            for _ in range(500):
+                if len(workers) == 45:
+                    break
+                await asyncio.sleep(.01)
+            return [pattern.replace("?", "0")], 0
+        self.c._search = search
+        self.c.run(45)
+        self.assertEqual(len(workers), 45)
+        self.assertEqual(self.store.get_job(self.jid)["total_saved"], 45)
+        self.assertEqual(self.store.get_progress(self.jid)["done"], 45)
+
+    def test_limit_is_not_empty_result(self):
+        with self.assertRaises(CarrierLimitError) as err:
+            parse_result(dict(errorCode=1, message="Vượt quá hạn mức tìm kiếm sim số"), self.pattern)
+        self.assertTrue(describe_error(err.exception).startswith("RATE_LIMIT"))
