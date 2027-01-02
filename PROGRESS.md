@@ -99,3 +99,6 @@ Backend đã chạy bản chẩn đoán. GET trang SIM qua proxy cấu hình và
 
 ## 2027-01-02 15:07 — Viettel, xác minh điểm dừng tạo phiên
 Chromium mặc định trực tiếp hiển thị trang Kho SIM sau 200 → 302 → 200. Sau 61 giây vẫn thiếu laravel_session và thẻ meta CSRF. Thêm chuỗi HTTP vào chẩn đoán. 19 test đạt. Chưa tạo được phiên. VNPT đang chạy, cần tải lại backend khi an toàn và đối chiếu tài liệu tích hợp Viettel.
+
+## 2027-01-02 15:09 — Kiểm tra giao diện Viettel
+Trang chuyển sang /vx/di-dong/sim-so, tìm 6868 trên SIM thường trả trước và trả sau đều hiện 0 kết quả và yêu cầu thử lại. Chưa xác định yêu cầu phiên của API. Cần đối chiếu tài liệu tích hợp được Viettel cấp.
