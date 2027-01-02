@@ -83,3 +83,6 @@ Jobs có bảng log và lịch sử lỗi, chi tiết body giới hạn dung lư
 ## 2027-01-02 — Đã xác minh khởi động chung
 
 Portfolio/scripts/crawler.mjs dùng npm run crawler để mở Vite và Uvicorn trên loopback. Cấu hình trong Portfolio/.env và .env.development, hỗ trợ đường dẫn riêng qua .env.development.local. Chạy thật, kiểm tra API 200, WebSocket và bảng Jobs bằng Chromium, gọi lại lệnh không tạo thêm server. Job VNPT 6b872522 completed_with_errors, chưa retry. Tiếp theo duyệt PR và xem mẫu lỗi trước khi thử lại.
+
+## 2027-01-02 10:41 — Đã xác minh cơ chế retry VNPT
+Đối chiếu crawlers/vnpt.py, core/base_crawler.py, app.py và SQLite. Job 6b872522 có 146.225 mẫu xong, 27.710 lỗi. 2.000 bản ghi còn lưu đều HTTP 200, mã -1. Chỉ thao tác retry đưa mẫu lỗi về pending. Chưa chạy lại hay thay logic. Bước tiếp theo đánh giá thử lại có giới hạn cho lỗi tạm thời.
