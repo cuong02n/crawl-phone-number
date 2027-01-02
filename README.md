@@ -274,3 +274,11 @@ Mở [Jobs](http://127.0.0.1:3000/projects/phone-crawler/jobs) trên máy chạy
 - Khi hết việc, job còn mẫu failed sẽ kết thúc ở completed_with_errors. Kiểm tra nguyên nhân rồi bấm **Thử lại mẫu lỗi** trên chính job đó. Backend chuyển mẫu failed sang pending, sau đó processing rồi done hoặc failed. Mẫu đã done được giữ nguyên. Không tự lặp sau khi kết thúc. Job có thể sinh thêm mẫu con. Thao tác này độc lập với cập nhật Kho số.
 - Số lần lỗi trong lịch sử có thể khác số mẫu cần thử lại. GET /api/failures trả danh sách, GET /api/failures/{id} trả chi tiết. Backend giữ tối đa 2.000 lần lỗi gần nhất trong request_history.db ở gốc backend. Nội dung văn bản được che một số dữ liệu nhạy cảm và giới hạn 16 KiB, bỏ qua phản hồi trên 512 KiB. Timeout có thể không có body. Không thể khôi phục body trước khi bật ghi lịch sử.
 - Khi đổi máy, dừng backend và sao chép thêm request_history.db nếu cần lịch sử, ví dụ từ D:/CODE/crawl-phone-number/request_history.db sang thư mục chứa app.py trên máy mới. Giữ file này riêng tư.
+
+## Hàng đợi thử lại của Jobs
+
+Khi truy vấn một mẫu lỗi, job đưa mẫu đó xuống cuối hàng đợi FIFO. Ví dụ A, B, C chuyển thành B, C, A khi A lỗi. Không chờ theo thời gian. Nếu không còn mẫu nào khác đang chờ, lượt tiếp theo có thể bắt đầu ngay. Thứ tự lấy việc không đảm bảo thứ tự trả kết quả giữa nhiều luồng.
+
+- Mỗi mẫu có một lần xử lý đầu và tối đa 5 lượt tự thử lại. Một lượt có thể gồm nhiều request HTTP. Chỉ khi cả 6 lượt đều lỗi, mẫu mới thành failed. Lỗi dừng cả job như hết phiên vẫn theo luồng xử lý riêng.
+- Cột queue.retry_count trong jobs.db ghi số lượt đã xếp lại. Mẫu chờ thử lại vẫn thuộc pending, không tăng tổng mẫu. Tạm dừng và khởi động lại giữ bộ đếm. Xem trạng thái và lượt thử hiện tại trong Jobs → Chi tiết → Lịch sử lỗi.
+- Dữ liệu cũ giữ nguyên, không tự chạy lại job đã kết thúc. Bấm Thử lại mẫu lỗi để mở một chu kỳ mới cho các mẫu failed, đặt lại bộ đếm của riêng chúng. Kho số dùng hàng đợi độc lập và không áp dụng quy tắc này.

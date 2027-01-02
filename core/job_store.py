@@ -22,6 +22,8 @@ class JobStatus(str, Enum):
 
 
 class JobStore:
+    MAX_RETRIES = 5
+
     def __init__(self, db_path: str = DB_PATH):
         os.makedirs(DATA_DIR, exist_ok=True)
         os.makedirs(LOG_DIR, exist_ok=True)
@@ -65,6 +67,11 @@ class JobStore:
             self.conn.commit()
         if "fail_reason" not in cols:
             self.conn.execute("ALTER TABLE jobs ADD COLUMN fail_reason TEXT DEFAULT ''")
+            self.conn.commit()
+
+        queue_columns = {r[1] for r in self.conn.execute("PRAGMA table_info(queue)")}
+        if "retry_count" not in queue_columns:
+            self.conn.execute("ALTER TABLE queue ADD COLUMN retry_count INTEGER NOT NULL DEFAULT 0")
             self.conn.commit()
 
         self._reconcile_files()
@@ -152,7 +159,7 @@ class JobStore:
         """Atomically fetch the next pending pattern and mark it processing."""
         with self._db_lock:
             row = self.conn.execute(
-                "SELECT id, pattern FROM queue WHERE job_id=? AND status='pending' LIMIT 1",
+                "SELECT id, pattern FROM queue WHERE job_id=? AND status='pending' ORDER BY id LIMIT 1",
                 (job_id,),
             ).fetchone()
             if not row:
@@ -179,21 +186,36 @@ class JobStore:
             )
             self.conn.commit()
 
-    def mark_failed(self, job_id: str, pattern: str, reason: str = ""):
-        with self._db_lock:
-            self.conn.execute(
-                "UPDATE queue SET status='failed' WHERE job_id=? AND pattern=? AND status='processing'",
+    def mark_failed(self, job_id: str, pattern: str, reason: str = "", *, retry=False) -> int:
+        """Return the scheduled retry number, or zero for a terminal failure."""
+        with self._db_lock, self.conn:
+            row = self.conn.execute(
+                "SELECT id, retry_count FROM queue WHERE job_id=? AND pattern=? AND status='processing' LIMIT 1",
                 (job_id, pattern),
-            )
+            ).fetchone()
+            if not row:
+                return 0
+            scheduled = 0
+            if retry and row["retry_count"] < self.MAX_RETRIES:
+                scheduled = row["retry_count"] + 1
+                # A new AUTOINCREMENT id places this item behind all current work.
+                # Both writes commit together, so counts and crash recovery stay consistent.
+                self.conn.execute(
+                    "INSERT INTO queue(job_id, pattern, retry_count) VALUES (?,?,?)",
+                    (job_id, pattern, scheduled),
+                )
+                self.conn.execute("DELETE FROM queue WHERE id=?", (row["id"],))
+            else:
+                self.conn.execute("UPDATE queue SET status='failed' WHERE id=?", (row["id"],))
             if reason:
                 self.conn.execute("UPDATE jobs SET fail_reason=? WHERE id=? AND status='running'",
                                   (reason, job_id))
-            self.conn.commit()
+            return scheduled
 
     def requeue_failed(self, job_id: str):
         with self._db_lock:
             self.conn.execute(
-                "UPDATE queue SET status='pending' WHERE job_id=? AND status='failed'",
+                "UPDATE queue SET status='pending', retry_count=0 WHERE job_id=? AND status='failed'",
                 (job_id,),
             )
             self.conn.commit()

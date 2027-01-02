@@ -213,9 +213,14 @@ class BaseCrawler(ABC):
         reason = f"{network} · {via} · {pattern[:60]} · {describe_error(exc)}"
         self._capture_failure(describe_error(exc), pattern)
         ref = getattr(self._tl, "failure_id", None)
-        self.logger.error("[T%s] %s%s", getattr(self._tl, "num", 1), reason,
+        if isinstance(self.store, JobStore):
+            retry = self.store.mark_failed(self.job_id, pattern, reason, retry=True)
+            outcome = f" · retry {retry}/{self.store.MAX_RETRIES} queued" if retry else " · retries exhausted"
+        else:
+            self.store.mark_failed(self.job_id, pattern, reason)
+            outcome = ""
+        self.logger.error("[T%s] %s%s%s", getattr(self._tl, "num", 1), reason, outcome,
                           f" [failure:{ref}]" if ref else "")
-        self.store.mark_failed(self.job_id, pattern, reason)
 
     def _process(self, pattern: str):
         t = getattr(self._tl, 'num', 1)

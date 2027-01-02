@@ -48,3 +48,11 @@ Giữ hai terminal mở. Bản local tạm bỏ Admin Token, có thể thao tác
 - Giao diện không mở được thì kiểm tra terminal 2. Giao diện mở nhưng không tải dữ liệu thì kiểm tra API và terminal 1. Nếu API hoạt động, kiểm tra hai biến VITE và khởi động lại giao diện.
 - HTTP 407 cần kiểm tra tài khoản proxy. HTTP 419 cần phiên mới. HTTP 429 cần dừng và chờ. Khi quá trình cập nhật lỗi, sửa nguyên nhân trước khi chạy lại.
 - Trước khi tắt máy, chờ cập nhật xong hoặc dừng, tạm dừng job đang chạy rồi nhấn Ctrl+C ở mỗi terminal. Khi chuyển máy, sau khi dừng backend, sao chép inventory.db cùng file WAL nếu có. Sao lưu riêng jobs.db, data/, logs/ và config.json để giữ lịch sử job và cấu hình. Không dựa vào Git để chuyển kho.
+
+## Hàng đợi thử lại của Jobs
+
+Khi truy vấn một mẫu lỗi, job đưa mẫu đó xuống cuối hàng đợi FIFO. Ví dụ A, B, C chuyển thành B, C, A khi A lỗi. Không chờ theo thời gian. Nếu không còn mẫu nào khác đang chờ, lượt tiếp theo có thể bắt đầu ngay. Thứ tự lấy việc không đảm bảo thứ tự trả kết quả giữa nhiều luồng.
+
+- Mỗi mẫu có một lần xử lý đầu và tối đa 5 lượt tự thử lại. Một lượt có thể gồm nhiều request HTTP. Chỉ khi cả 6 lượt đều lỗi, mẫu mới thành failed. Lỗi dừng cả job như hết phiên vẫn theo luồng xử lý riêng.
+- Cột queue.retry_count trong jobs.db ghi số lượt đã xếp lại. Mẫu chờ thử lại vẫn thuộc pending, không tăng tổng mẫu. Tạm dừng và khởi động lại giữ bộ đếm. Xem trạng thái và lượt thử hiện tại trong Jobs → Chi tiết → Lịch sử lỗi.
+- Dữ liệu cũ giữ nguyên, không tự chạy lại job đã kết thúc. Bấm Thử lại mẫu lỗi để mở một chu kỳ mới cho các mẫu failed, đặt lại bộ đếm của riêng chúng. Kho số dùng hàng đợi độc lập và không áp dụng quy tắc này.

@@ -27,6 +27,74 @@ class StorageTests(unittest.TestCase):
         self.addCleanup(store.conn.close)
         return store
 
+    def test_fifo_retry_survives_restart_and_manual_retry(self):
+        store, jid = self.store, self.job
+        store.enqueue(jid, ["B", "C"])
+        self.assertEqual(store.pop_next(jid), "all")
+        self.assertEqual(store.mark_failed(jid, "all", retry=True), 1)
+        store.enqueue(jid, ["D"])
+        self.assertEqual(store.queue_count(jid), 4)
+        store.conn.close()
+        store = self.open_store()
+        for pattern in ("B", "C"):
+            self.assertEqual(store.pop_next(jid), pattern)
+            store.mark_done(jid, pattern)
+        self.assertEqual(store.pop_next(jid), "all")
+        store.requeue_processing(jid)
+        self.assertEqual(store.pop_next(jid), "all")
+        self.assertEqual(store.mark_failed(jid, "all", retry=True), 2)
+        self.assertEqual(store.pop_next(jid), "D")
+        store.mark_done(jid, "D")
+        for expected in (3, 4, 5, 0):
+            self.assertEqual(store.get_progress(jid)["failed"], 0)
+            self.assertEqual(store.pop_next(jid), "all")
+            self.assertEqual(store.mark_failed(jid, "all", retry=True), expected)
+        self.assertIsNone(store.pop_next(jid))
+        self.assertEqual(store.get_progress(jid)["failed"], 1)
+        self.assertEqual(store.queue_count(jid), 4)
+        store.requeue_failed(jid)
+        self.assertEqual(store.pop_next(jid), "all")
+        self.assertEqual(store.mark_failed(jid, "all", retry=True), 1)
+
+    def test_legacy_queue_migration(self):
+        import sqlite3
+        path = self.root / "old.db"
+        conn = sqlite3.connect(path)
+        conn.execute("CREATE TABLE queue(id INTEGER PRIMARY KEY AUTOINCREMENT, job_id TEXT, "
+                     "pattern TEXT, status TEXT DEFAULT 'pending')")
+        conn.execute("INSERT INTO queue(job_id,pattern,status) VALUES('old','A','failed')")
+        conn.commit()
+        conn.close()
+        store = db.JobStore(str(path))
+        self.addCleanup(store.conn.close)
+        self.assertIsNone(store.pop_next("old"))
+        self.assertEqual(tuple(store.conn.execute("SELECT status,retry_count FROM queue").fetchone()),
+                         ("failed", 0))
+
+    def test_transient_failure_is_retried_at_tail(self):
+        crawler = VNPTCrawler(self.job, self.store)
+        self.addCleanup(crawler._session.close)
+        for handler in crawler.logger.handlers:
+            self.addCleanup(handler.close)
+        calls = []
+
+        def query(prefix, search):
+            calls.append(prefix)
+            if len(calls) == 1:
+                raise ValueError("errorCode=-1")
+            return [], 0
+
+        crawler._query = query
+        crawler.run()
+        self.assertEqual(len(calls), 6)
+        self.assertEqual(calls[0], calls[-1])
+        self.assertEqual(len(set(calls[:5])), 5)
+        self.assertEqual(self.store.get_progress(self.job)["done"], 5)
+        self.assertEqual(self.store.get_job(self.job)["status"], "completed")
+        from core import request_history
+        result = request_history.page(source=self.job)["items"][0]
+        self.assertEqual((result["pattern_status"], result["retry_count"]), ("done", 1))
+
     def test_move_recount_and_legacy_csv(self):
         self.csv.write_text("001\n002,2026-01-01 00:00:00\n")
         with self.store.conn as conn:
@@ -47,13 +115,16 @@ class StorageTests(unittest.TestCase):
             self.addCleanup(handler.close)
         self.assertFalse(crawler._session.trust_env)
 
+        attempts = []
         def query(prefix, search):
             if prefix == "82":
+                attempts.append(prefix)
                 raise requests.exceptions.ProxyError("407 Proxy Authentication Required secret")
             return ["001", "002", "002"], 3
 
         crawler._query = query
         crawler.run(threads=3)
+        self.assertEqual(len(attempts), 6)
         self.assertEqual(self.store.get_job(self.job)["status"], "completed_with_errors")
         self.assertEqual(self.store.get_progress(self.job)["failed"], 1)
         reason = self.store.get_job(self.job)["fail_reason"]

@@ -86,3 +86,7 @@ Portfolio/scripts/crawler.mjs dùng npm run crawler để mở Vite và Uvicorn 
 
 ## 2027-01-02 10:41 — Đã xác minh cơ chế retry VNPT
 Đối chiếu crawlers/vnpt.py, core/base_crawler.py, app.py và SQLite. Job 6b872522 có 146.225 mẫu xong, 27.710 lỗi. 2.000 bản ghi còn lưu đều HTTP 200, mã -1. Chỉ thao tác retry đưa mẫu lỗi về pending. Chưa chạy lại hay thay logic. Bước tiếp theo đánh giá thử lại có giới hạn cho lỗi tạm thời.
+
+## 2027-01-02 — Đã xác minh FIFO và giới hạn thử lại của Jobs
+
+Lỗi truy vấn đưa mẫu về cuối hàng đợi tối đa 5 lần sau lần đầu. Lưu retry_count trong SQLite, giữ khi resume, khởi tạo lại khi người dùng thử lại thủ công. Kho số độc lập. 15 kiểm thử Python đạt, gồm FIFO, xử lý song song, nâng cấp DB và mở lại giữa lượt. Build và check:i18n đạt. Khởi động lại khi không có job hoặc cập nhật kho đang chạy. API xác nhận còn 27.710 mẫu lỗi cũ, kiểm tra UI mô phỏng 3/5 ở danh sách và chi tiết. Tiếp theo duyệt PR, chưa chạy lại dữ liệu cũ.
