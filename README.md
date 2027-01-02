@@ -292,3 +292,9 @@ Nếu Chromium tải trang xong nhưng không tạo được phiên, xem mã HTT
 - Đây là bước tạo phiên trước khi chạy job. Cơ chế thử lại mẫu trong queue không áp dụng cho bước này. Không kết luận lỗi proxy chỉ từ việc trang đã tải nhưng thiếu cookie.
 
 Phiên Viettel cần kiểm tra tính tương thích khi trang đã hiển thị nhưng thiếu laravel_session. Xem mục chẩn đoán trong [hướng dẫn vận hành](docs/VAN_HANH.md).
+
+### Kiểm tra Chromium ngày 02/01/2027
+
+Trang chuyển sang /vx/di-dong/sim-so. Trong phiên Chromium trực tiếp, trang gọi omiSearchSimV2 và nhận JSON thành công khi chưa có laravel_session sau hơn 60 giây. Khi thử 6868 trên SIM thường, trang báo 0 kết quả nhưng bảng vẫn hiện số không khớp. Không dùng bảng này để cập nhật kho khi chưa xác nhận bộ lọc.
+
+Backend hiện chờ laravel_session và D1N trong core/viettel_auth.py trước khi dùng /api/get/sim trong crawlers/viettel.py. Lỗi thiếu cookie xảy ra trước bước tìm SIM. Tăng retry của queue không giải quyết được. Cần đối chiếu giao thức tích hợp hiện hành và xác minh kết quả theo mẫu trước khi bật lại cập nhật Viettel.

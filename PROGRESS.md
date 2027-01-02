@@ -129,3 +129,6 @@ Thay tiêu chí cách đều bằng giữ một hàng và tăng nghiêm ngặt h
 
 ## 2027-01-02 — Đã kiểm tra mẫu 0 ABA ACA ADA
 Không có dòng nào trùng cả 6 vị trí A trong CSV VNPT 6b872522 hoặc inventory.db kể cả khi cho phép các chữ còn lại trùng nhau. Kiểm tra lại khi có dữ liệu mới.
+
+## 2027-01-02 — Đã xác minh lỗi tạo phiên Viettel, tích hợp còn bị chặn
+Chromium trực tiếp không có laravel_session sau hơn 60 giây. Trang mới gọi omiSearchSimV2, trả mã nghiệp vụ 0 nhưng tìm 6868 hiện 0 kết quả và bảng không khớp. README.md ghi khác biệt so với mã cũ. Cần kiểm chứng giao thức tìm kiếm và phân trang trước khi cập nhật kho.
