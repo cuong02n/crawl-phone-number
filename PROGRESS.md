@@ -96,3 +96,6 @@ Log thiếu laravel_session, HTTP chưa được ghi. core/viettel_auth.py báo 
 
 ## 2027-01-02 15:04 — Đã xác minh phản hồi ban đầu của Viettel
 Backend đã chạy bản chẩn đoán. GET trang SIM qua proxy cấu hình và kết nối trực tiếp đều HTTP 200, không chuyển hướng, không có cookie hoặc CSRF, có dấu hiệu D1N. Qua proxy, HTML đọc được 177 byte, một script, không có title hoặc Set-Cookie. Đây là phản hồi trung gian, chưa xác định vì sao lần tạo phiên trước không đi tiếp. Job VNPT đang chạy khi kiểm tra, không thao tác job. Bước tiếp theo đối chiếu mã HTTP và cookie trong log lần tạo phiên hợp lệ.
+
+## 2027-01-02 15:07 — Viettel, xác minh điểm dừng tạo phiên
+Chromium mặc định trực tiếp hiển thị trang Kho SIM sau 200 → 302 → 200. Sau 61 giây vẫn thiếu laravel_session và thẻ meta CSRF. Thêm chuỗi HTTP vào chẩn đoán. 19 test đạt. Chưa tạo được phiên. VNPT đang chạy, cần tải lại backend khi an toàn và đối chiếu tài liệu tích hợp Viettel.

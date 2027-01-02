@@ -13,6 +13,12 @@ class SessionDiagnostics(unittest.IsolatedAsyncioTestCase):
         page = MagicMock()
         page.goto = AsyncMock(return_value=SimpleNamespace(
             status=status, request=SimpleNamespace(redirected_from=None)))
+        def register(event, callback):
+            if event == "response" and status == 200:
+                request = SimpleNamespace(is_navigation_request=lambda: True, frame=page.main_frame)
+                for code in (200, 302, 200):
+                    callback(SimpleNamespace(request=request, status=code))
+        page.on.side_effect = register
         page.route = AsyncMock()
         page.wait_for_load_state = AsyncMock()
         page.evaluate = AsyncMock(return_value=csrf)
@@ -48,7 +54,7 @@ class SessionDiagnostics(unittest.IsolatedAsyncioTestCase):
 
     async def test_specific_missing_cookie(self):
         message, _ = await self.run_case(200, ["D1N"])
-        self.assertIn("HTTP 200", message)
+        self.assertIn("HTTP 200 → 302 → 200", message)
         self.assertIn("laravel_session", message)
         self.assertNotIn("D1N", message)
 

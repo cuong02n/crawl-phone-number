@@ -66,3 +66,5 @@ Nếu Chromium tải trang xong nhưng không tạo được phiên, xem mã HTT
 - Đây là bước tạo phiên trước khi chạy job. Cơ chế thử lại mẫu trong queue không áp dụng cho bước này. Không kết luận lỗi proxy chỉ từ việc trang đã tải nhưng thiếu cookie.
 
 HTTP 200 của lần tải đầu có thể chỉ chứa trang JavaScript trung gian. Khi chẩn đoán, đối chiếu loại nội dung, dấu hiệu trang trung gian và tên cookie đã nhận. Nếu trang tải xong mà vẫn thiếu laravel_session, bước tạo phiên chưa hoàn tất.
+
+Khi kiểm tra phiên Viettel, đọc chuỗi HTTP của trang chính gồm cả chuyển trang do JavaScript. Trang Kho SIM có thể hiển thị đầy đủ khi điều kiện phiên Laravel của crawler chưa đạt. Đối chiếu với tài liệu tích hợp do Viettel cung cấp trước khi thay đổi điều kiện xác thực.

@@ -158,6 +158,16 @@ async def _fetch_credentials(
                 f"chặn {blocked[0]})"
             )
 
+        # JavaScript may navigate again after the initial HTTP response.
+        documents = []
+
+        def on_document(response):
+            req = response.request
+            if req.is_navigation_request() and req.frame == page.main_frame:
+                documents.append(response.status)
+                step(f"Trang chính · HTTP {response.status}")
+
+        page.on("response", on_document)
         page.on("domcontentloaded", _on_dom)
         page.on("load", _on_load)
 
@@ -181,14 +191,21 @@ async def _fetch_credentials(
 
             step("⏳ Chờ laravel_session + D1N…")
             started = time.monotonic()
-            await _wait_for_cookies(
-                context,
-                required=["laravel_session", "D1N"],
-                timeout=_TIMEOUT,
-                on_step=step,
-                status=status,
-                started=started,
-            )
+            try:
+                await _wait_for_cookies(
+                    context,
+                    required=["laravel_session", "D1N"],
+                    timeout=_TIMEOUT,
+                    on_step=step,
+                    started=started,
+                )
+
+            except SessionSetupError as exc:
+                chain = " → ".join(map(str, documents[-8:])) or str(status)
+                raise SessionSetupError(
+                    f"Trang chính HTTP {chain}. {exc} "
+                    "Kiểm tra tính tương thích của luồng tạo phiên với trang hiện tại."
+                ) from exc
 
             cookies = {c["name"]: c["value"] for c in await context.cookies()}
             got = [k for k in ("laravel_session", "D1N", "XSRF-TOKEN") if cookies.get(k)]
@@ -284,7 +301,7 @@ async def _goto_with_retry(page, url: str, timeout: int, on_step=None, no_proxy:
     raise RuntimeError(f"Page.goto fail sau 3 lần thử: {err_str}\n{hint}") from last_exc
 
 
-async def _wait_for_cookies(context, required: list[str], timeout: int, on_step=None, *, status, started):
+async def _wait_for_cookies(context, required: list[str], timeout: int, on_step=None, *, started):
     """Check once more at the deadline before reporting missing cookie names."""
     deadline = started + timeout / 1000
     last_report = started
@@ -296,7 +313,7 @@ async def _wait_for_cookies(context, required: list[str], timeout: int, on_step=
         now = time.monotonic()
         if now >= deadline:
             raise SessionSetupError(
-                f"Trang Viettel trả HTTP {status}. Sau {now - started:.0f}s vẫn thiếu cookie "
+                f"Sau {now - started:.0f}s vẫn thiếu cookie "
                 f"{', '.join(missing)}. Chưa tạo phiên."
             )
         if on_step and now - last_report >= 3:

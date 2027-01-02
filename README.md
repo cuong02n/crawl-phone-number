@@ -290,3 +290,5 @@ Nếu Chromium tải trang xong nhưng không tạo được phiên, xem mã HTT
 - Với lỗi HTTP của trang chính, backend dừng trước khi chờ cookie. HTTP 403 là yêu cầu bị từ chối, 407 là xác thực proxy thất bại, 429 là giới hạn tần suất. Kiểm tra quyền sử dụng, cấu hình proxy hoặc đợi theo phản hồi dịch vụ.
 - Với HTTP 200, trang có thể vẫn thiếu cookie bắt buộc. Lỗi SESSION liệt kê tên cookie còn thiếu sau thời gian chờ mà không ghi giá trị. Nếu thiếu CSRF, không lưu phiên rỗng. Kiểm tra truy cập trang chính thức trong trình duyệt và liên hệ nhà cung cấp khi cần.
 - Đây là bước tạo phiên trước khi chạy job. Cơ chế thử lại mẫu trong queue không áp dụng cho bước này. Không kết luận lỗi proxy chỉ từ việc trang đã tải nhưng thiếu cookie.
+
+Phiên Viettel cần kiểm tra tính tương thích khi trang đã hiển thị nhưng thiếu laravel_session. Xem mục chẩn đoán trong [hướng dẫn vận hành](docs/VAN_HANH.md).
