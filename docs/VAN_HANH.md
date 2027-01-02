@@ -1,6 +1,15 @@
 # Vận hành Phone Crawler trên Windows
 
-## Mở lại ứng dụng
+## Chạy cả Phone Crawler bằng một lệnh
+
+Tại thư mục gốc Portfolio, chạy `npm run crawler`. Từ bất kỳ thư mục PowerShell nào trên máy hiện tại, dùng `npm --prefix "D:/CODE/Portfolio" run crawler`.
+
+Mở [Jobs](http://127.0.0.1:3000/projects/phone-crawler/jobs). Giữ terminal mở. Lệnh dùng lại dịch vụ đã chạy, khởi động phần còn thiếu và không tự chạy job. Tạm dừng job trước khi nhấn Ctrl+C. Backend dùng 127.0.0.1:9000, không tự tải lại. API và WebSocket đã có trong Portfolio/.env.
+
+Máy mới cần cài thư viện Python theo requirements.txt ở crawl-phone-number và chạy `npm ci` ở Portfolio một lần. Ưu tiên Python trong .venv của backend, sau đó dùng python trên PATH. Mặc định Portfolio/.env.development tìm ../crawl-phone-number cạnh Portfolio. Nếu hai repo khác ổ, tạo Portfolio/.env.development.local với dòng ví dụ `CRAWLER_BACKEND_DIR="E:/My Projects/crawl-phone-number"`. Thay đường dẫn Portfolio trong lệnh theo máy mới. Dùng `npm run dev` khi chỉ cần frontend.
+
+
+## Chạy riêng từng dịch vụ
 
 Thử mở [Kho số](http://127.0.0.1:3000/projects/phone-crawler/inventory) và [API kho](http://127.0.0.1:9000/api/inventory). Chỉ khởi động phần chưa chạy. Máy mới xem [cài đặt](../README.md#phone-crawler-trên-máy-mới) trước. Thay đường dẫn trong lệnh bằng vị trí repo trên máy đang dùng hoặc mở terminal tại gốc repo và bỏ dòng Set-Location.
 
@@ -19,8 +28,6 @@ Nếu đã cài thư viện trong .venv thì thay python bằng `.\.venv\Scripts
 
 ```powershell
 Set-Location -LiteralPath 'D:\CODE\Portfolio'
-$env:VITE_CRAWLER_API = 'http://127.0.0.1:9000/api'
-$env:VITE_CRAWLER_WS = 'ws://127.0.0.1:9000/ws'
 npm run dev -- --host 127.0.0.1 --strictPort
 ```
 

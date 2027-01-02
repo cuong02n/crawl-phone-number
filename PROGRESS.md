@@ -79,3 +79,7 @@ Hỏi cách mở giao diện. Đã kiểm tra http://127.0.0.1:3000/projects/pho
 ## 2027-01-02 — Đã xác minh bảng yêu cầu và trạng thái sau thử lại
 
 Jobs có bảng log và lịch sử lỗi, chi tiết body giới hạn dung lượng trong request_history.db. Đọc trạng thái hiện tại từ jobs.db theo job và mẫu. 12 kiểm thử backend đạt, gồm thử lại giả lập thành công giữ body lỗi gốc. Frontend build đạt với cảnh báo chunk. Playwright kiểm tra log, chi tiết lỗi thật HTTP 200 / API -1 và chiều rộng 390 px. Đã tạm dừng an toàn và tiếp tục job VNPT 6b872522 với 50 luồng, giữ 167.369 dòng và 55.839 mẫu chờ khi khởi động lại. Tiếp theo theo dõi job, xem nguyên nhân trước khi chủ động thử lại mẫu lỗi. Chưa thử lại hàng loạt.
+
+## 2027-01-02 — Đã xác minh khởi động chung
+
+Portfolio/scripts/crawler.mjs dùng npm run crawler để mở Vite và Uvicorn trên loopback. Cấu hình trong Portfolio/.env và .env.development, hỗ trợ đường dẫn riêng qua .env.development.local. Chạy thật, kiểm tra API 200, WebSocket và bảng Jobs bằng Chromium, gọi lại lệnh không tạo thêm server. Job VNPT 6b872522 completed_with_errors, chưa retry. Tiếp theo duyệt PR và xem mẫu lỗi trước khi thử lại.

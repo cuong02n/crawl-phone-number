@@ -1,5 +1,14 @@
 # Sim Crawler Dashboard
 
+## Chạy cả Phone Crawler bằng một lệnh
+
+Tại thư mục gốc Portfolio, chạy `npm run crawler`. Từ bất kỳ thư mục PowerShell nào trên máy hiện tại, dùng `npm --prefix "D:/CODE/Portfolio" run crawler`.
+
+Mở [Jobs](http://127.0.0.1:3000/projects/phone-crawler/jobs). Giữ terminal mở. Lệnh dùng lại dịch vụ đã chạy, khởi động phần còn thiếu và không tự chạy job. Tạm dừng job trước khi nhấn Ctrl+C. Backend dùng 127.0.0.1:9000, không tự tải lại. API và WebSocket đã có trong Portfolio/.env.
+
+Máy mới cần cài thư viện Python theo requirements.txt ở crawl-phone-number và chạy `npm ci` ở Portfolio một lần. Ưu tiên Python trong .venv của backend, sau đó dùng python trên PATH. Mặc định Portfolio/.env.development tìm ../crawl-phone-number cạnh Portfolio. Nếu hai repo khác ổ, tạo Portfolio/.env.development.local với dòng ví dụ `CRAWLER_BACKEND_DIR="E:/My Projects/crawl-phone-number"`. Thay đường dẫn Portfolio trong lệnh theo máy mới. Dùng `npm run dev` khi chỉ cần frontend.
+
+
 [Hướng dẫn sử dụng và vận hành trên Windows](docs/VAN_HANH.md)
 
 Công cụ tự động thu thập số điện thoại sim số đẹp từ Viettel và VNPT, kết hợp dashboard quản lý job và bộ lọc số đẹp.
@@ -54,12 +63,10 @@ python -m venv .venv
 $fe = git rev-parse --show-toplevel
 Set-Location -LiteralPath $fe
 npm ci
-$env:VITE_CRAWLER_API = 'http://127.0.0.1:9000/api'
-$env:VITE_CRAWLER_WS = 'ws://127.0.0.1:9000/ws'
 npm run dev -- --host 127.0.0.1 --strictPort
 ```
 
-Các lần sau có thể bỏ bước tạo môi trường và cài thư viện nếu phụ thuộc chưa đổi. Đặt lại hai biến mỗi khi mở terminal mới hoặc lưu chúng trong `Portfolio/.env.local` theo cú pháp `KEY=value` rồi khởi động lại Vite.
+Các lần sau có thể bỏ bước tạo môi trường và cài thư viện nếu phụ thuộc chưa đổi. Có thể thay hai lệnh khởi động bằng npm run crawler tại Portfolio.
 
 Mở [Phone Crawler](http://127.0.0.1:3000/projects/phone-crawler). Kiểm tra [thống kê](http://127.0.0.1:9000/api/stats) trả JSON và kết nối `/ws` trong DevTools. Dừng từng server bằng Ctrl+C.
 
