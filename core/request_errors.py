@@ -7,7 +7,13 @@ class ProxyConfigError(ValueError):
     pass
 
 
+class SessionSetupError(RuntimeError):
+    """Public session diagnostic. Never include headers, tokens or redirect URLs."""
+
+
 def describe_error(exc: Exception) -> str:
+    if isinstance(exc, SessionSetupError):
+        return f"SESSION · {exc}"
     if isinstance(exc, ProxyConfigError):
         return str(exc)
     text = str(exc).lower()

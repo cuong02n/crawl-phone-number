@@ -90,3 +90,6 @@ Portfolio/scripts/crawler.mjs dùng npm run crawler để mở Vite và Uvicorn 
 ## 2027-01-02 — Đã xác minh FIFO và giới hạn thử lại của Jobs
 
 Lỗi truy vấn đưa mẫu về cuối hàng đợi tối đa 5 lần sau lần đầu. Lưu retry_count trong SQLite, giữ khi resume, khởi tạo lại khi người dùng thử lại thủ công. Kho số độc lập. 15 kiểm thử Python đạt, gồm FIFO, xử lý song song, nâng cấp DB và mở lại giữa lượt. Build và check:i18n đạt. Khởi động lại khi không có job hoặc cập nhật kho đang chạy. API xác nhận còn 27.710 mẫu lỗi cũ, kiểm tra UI mô phỏng 3/5 ở danh sách và chi tiết. Tiếp theo duyệt PR, chưa chạy lại dữ liệu cũ.
+
+## 2027-01-02 14:26 — Đã kiểm thử chẩn đoán phiên Viettel, chờ nạp backend
+Log thiếu laravel_session, HTTP chưa được ghi. core/viettel_auth.py báo HTTP, thiếu cookie và CSRF, không ghi token hoặc báo Done khi đóng. Phát hiện file JS rỗng, bỏ qua cache rỗng/HTML và không lưu phản hồi lỗi. 19 test cách ly đạt. VNPT 6b872522 đang chạy 50 luồng, chưa restart. Tiếp theo nạp lại khi an toàn, kiểm tra mã HTTP và kết quả phiên thật. Chưa xác định nguyên nhân từ dịch vụ hoặc proxy.

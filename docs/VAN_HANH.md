@@ -56,3 +56,11 @@ Khi truy vấn một mẫu lỗi, job đưa mẫu đó xuống cuối hàng đ�
 - Mỗi mẫu có một lần xử lý đầu và tối đa 5 lượt tự thử lại. Một lượt có thể gồm nhiều request HTTP. Chỉ khi cả 6 lượt đều lỗi, mẫu mới thành failed. Lỗi dừng cả job như hết phiên vẫn theo luồng xử lý riêng.
 - Cột queue.retry_count trong jobs.db ghi số lượt đã xếp lại. Mẫu chờ thử lại vẫn thuộc pending, không tăng tổng mẫu. Tạm dừng và khởi động lại giữ bộ đếm. Xem trạng thái và lượt thử hiện tại trong Jobs → Chi tiết → Lịch sử lỗi.
 - Dữ liệu cũ giữ nguyên, không tự chạy lại job đã kết thúc. Bấm Thử lại mẫu lỗi để mở một chu kỳ mới cho các mẫu failed, đặt lại bộ đếm của riêng chúng. Kho số dùng hàng đợi độc lập và không áp dụng quy tắc này.
+
+## Chẩn đoán phiên Viettel
+
+Nếu Chromium tải trang xong nhưng không tạo được phiên, xem mã HTTP và dòng lỗi cuối trong Jobs. Đóng trình duyệt chỉ là bước dọn tài nguyên. Dòng báo phiên đã lưu mới xác nhận backend đã lưu phiên.
+
+- Với lỗi HTTP của trang chính, backend dừng trước khi chờ cookie. HTTP 403 là yêu cầu bị từ chối, 407 là xác thực proxy thất bại, 429 là giới hạn tần suất. Kiểm tra quyền sử dụng, cấu hình proxy hoặc đợi theo phản hồi dịch vụ.
+- Với HTTP 200, trang có thể vẫn thiếu cookie bắt buộc. Lỗi SESSION liệt kê tên cookie còn thiếu sau thời gian chờ mà không ghi giá trị. Nếu thiếu CSRF, không lưu phiên rỗng. Kiểm tra truy cập trang chính thức trong trình duyệt và liên hệ nhà cung cấp khi cần.
+- Đây là bước tạo phiên trước khi chạy job. Cơ chế thử lại mẫu trong queue không áp dụng cho bước này. Không kết luận lỗi proxy chỉ từ việc trang đã tải nhưng thiếu cookie.
