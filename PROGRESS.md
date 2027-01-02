@@ -93,3 +93,6 @@ Lỗi truy vấn đưa mẫu về cuối hàng đợi tối đa 5 lần sau lầ
 
 ## 2027-01-02 14:26 — Đã kiểm thử chẩn đoán phiên Viettel, chờ nạp backend
 Log thiếu laravel_session, HTTP chưa được ghi. core/viettel_auth.py báo HTTP, thiếu cookie và CSRF, không ghi token hoặc báo Done khi đóng. Phát hiện file JS rỗng, bỏ qua cache rỗng/HTML và không lưu phản hồi lỗi. 19 test cách ly đạt. VNPT 6b872522 đang chạy 50 luồng, chưa restart. Tiếp theo nạp lại khi an toàn, kiểm tra mã HTTP và kết quả phiên thật. Chưa xác định nguyên nhân từ dịch vụ hoặc proxy.
+
+## 2027-01-02 15:04 — Đã xác minh phản hồi ban đầu của Viettel
+Backend đã chạy bản chẩn đoán. GET trang SIM qua proxy cấu hình và kết nối trực tiếp đều HTTP 200, không chuyển hướng, không có cookie hoặc CSRF, có dấu hiệu D1N. Qua proxy, HTML đọc được 177 byte, một script, không có title hoặc Set-Cookie. Đây là phản hồi trung gian, chưa xác định vì sao lần tạo phiên trước không đi tiếp. Job VNPT đang chạy khi kiểm tra, không thao tác job. Bước tiếp theo đối chiếu mã HTTP và cookie trong log lần tạo phiên hợp lệ.
