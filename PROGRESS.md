@@ -105,3 +105,6 @@ Trang chuyển sang /vx/di-dong/sim-so, tìm 6868 trên SIM thường trả trư
 
 ## 2027-01-02 21:33 — Đã kiểm tra mẫu SIM dễ nhớ
 Quét 5.282.177 dòng data/vnpt_6b872522.csv, tìm được 24 số đối xứng đủ 10 chữ số sau khi thêm số 0 đầu. Đã đối chiếu 12 lựa chọn với CSV và lưu bảng riêng ngoài repo. Tách dữ liệu Viettel cũ trong inventory.db. Cần xác nhận tình trạng còn số trực tiếp với nhà mạng trước khi đăng ký.
+
+## 2027-01-02 — Đã xác minh 44 mẫu VNPT
+Đã đối chiếu 44 số riêng biệt, mỗi mẫu một số trong data/vnpt_6b872522.csv. Bảng Documents/VNPT-44-mau.html ngoài repo ghi lượt khớp từng mẫu, có giao nhau. Bước tiếp theo là kiểm tra còn bán khi chọn số.
