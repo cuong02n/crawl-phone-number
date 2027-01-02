@@ -114,3 +114,6 @@ Quét 5.282.177 dòng data/vnpt_6b872522.csv, tìm được 24 số đối xứn
 
 ## 2027-01-02 — Đã kiểm tra cặp tăng 1
 Ưu tiên lặp và cặp tăng 1 gần đuôi, loại sảnh lùi. VNPT 6b872522 có đúng một dòng chứa 676869 ở vị trí 4–9. Không có ba cặp tăng 1 liên tiếp sát đuôi trong CSV này hoặc kho Viettel tháng 5. Kiểm tra còn bán khi chọn.
+
+## 2027-01-02 — Đã xác minh quy luật cặp tăng đều
+Ưu tiên quy luật chính xác đến cuối, không cố định bước 1. CSV VNPT 6b872522 có 62 dòng tăng đều 4 cặp cuối, trong đó một dòng tăng đều cả 5 cặp. Cần xác nhận còn bán trước khi chọn.
