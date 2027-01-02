@@ -7,7 +7,19 @@ class ProxyConfigError(ValueError):
     pass
 
 
+class SessionSetupError(RuntimeError):
+    """Public session diagnostic. Never include headers, tokens or redirect URLs."""
+
+
+class CarrierLimitError(SessionSetupError):
+    """Safe public diagnostic when the carrier limits the search session."""
+
+
 def describe_error(exc: Exception) -> str:
+    if isinstance(exc, CarrierLimitError):
+        return f"RATE_LIMIT · {exc}"
+    if isinstance(exc, SessionSetupError):
+        return f"SESSION · {exc}"
     if isinstance(exc, ProxyConfigError):
         return str(exc)
     text = str(exc).lower()

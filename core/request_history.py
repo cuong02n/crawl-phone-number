@@ -98,11 +98,13 @@ def with_pattern_status(items):
             jobs.execute("BEGIN")
             for item in items:
                 match = jobs.execute(
-                    "SELECT status FROM queue WHERE job_id=? AND pattern=? ORDER BY id DESC LIMIT 1",
+                    "SELECT status, retry_count FROM queue WHERE job_id=? AND pattern=? ORDER BY id DESC LIMIT 1",
                     (item["source"], item["pattern"]),
                 ).fetchone()
                 if match:
                     item["pattern_status"] = match[0]
+                    item["retry_count"] = match[1]
+                    item["max_retries"] = job_store.JobStore.MAX_RETRIES
     return items
 
 

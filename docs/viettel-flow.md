@@ -1,4 +1,6 @@
-# Luồng hoạt động Viettel Crawler — Tài liệu kỹ thuật chi tiết
+# Luồng hoạt động Viettel Crawler — Tài liệu kỹ thuật chi tiết (V1)
+
+**Jobs Viettel** · [Hướng dẫn V2 và cách quay lại V1](viettel-v2.md). Giao diện mặc định V2 cho job mới. Tài liệu về cookie và Laravel chỉ áp dụng cho V1. Kho số Viettel dùng V2 độc lập. Viettel dùng page_size=45, ngưỡng tách 30 số, số luồng tùy chọn.
 
 ## Mục lục
 
@@ -641,7 +643,7 @@ def _process(self, pattern):
 
 ### Tại sao THRESHOLD = 30?
 
-API Viettel trả tối đa 50 kết quả/request (`page_size=50`). Nếu kết quả < 30, có nghĩa pattern đủ cụ thể — không cần phân tách nữa.
+V1 gửi `page_size=45`. Dưới 30 số, V1 dừng tách theo kinh nghiệm, không bảo đảm đã lấy hết.
 
 Nếu kết quả = 50 (tối đa), không biết có bao nhiêu số thực sự (có thể 50, có thể 500). Phải thu hẹp pattern để đảm bảo không bỏ sót.
 

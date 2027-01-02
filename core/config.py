@@ -5,6 +5,8 @@ from urllib.parse import quote
 
 from .request_errors import ProxyConfigError
 
+VIETTEL_PAGE_SIZE = 45
+
 ROOT_DIR = os.path.dirname(os.path.dirname(__file__))
 CONFIG_PATH = os.path.join(ROOT_DIR, "config.json")
 

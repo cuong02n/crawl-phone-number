@@ -83,3 +83,61 @@ Jobs có bảng log và lịch sử lỗi, chi tiết body giới hạn dung lư
 ## 2027-01-02 — Đã xác minh khởi động chung
 
 Portfolio/scripts/crawler.mjs dùng npm run crawler để mở Vite và Uvicorn trên loopback. Cấu hình trong Portfolio/.env và .env.development, hỗ trợ đường dẫn riêng qua .env.development.local. Chạy thật, kiểm tra API 200, WebSocket và bảng Jobs bằng Chromium, gọi lại lệnh không tạo thêm server. Job VNPT 6b872522 completed_with_errors, chưa retry. Tiếp theo duyệt PR và xem mẫu lỗi trước khi thử lại.
+
+## 2027-01-02 10:41 — Đã xác minh cơ chế retry VNPT
+Đối chiếu crawlers/vnpt.py, core/base_crawler.py, app.py và SQLite. Job 6b872522 có 146.225 mẫu xong, 27.710 lỗi. 2.000 bản ghi còn lưu đều HTTP 200, mã -1. Chỉ thao tác retry đưa mẫu lỗi về pending. Chưa chạy lại hay thay logic. Bước tiếp theo đánh giá thử lại có giới hạn cho lỗi tạm thời.
+
+## 2027-01-02 — Đã xác minh FIFO và giới hạn thử lại của Jobs
+
+Lỗi truy vấn đưa mẫu về cuối hàng đợi tối đa 5 lần sau lần đầu. Lưu retry_count trong SQLite, giữ khi resume, khởi tạo lại khi người dùng thử lại thủ công. Kho số độc lập. 15 kiểm thử Python đạt, gồm FIFO, xử lý song song, nâng cấp DB và mở lại giữa lượt. Build và check:i18n đạt. Khởi động lại khi không có job hoặc cập nhật kho đang chạy. API xác nhận còn 27.710 mẫu lỗi cũ, kiểm tra UI mô phỏng 3/5 ở danh sách và chi tiết. Tiếp theo duyệt PR, chưa chạy lại dữ liệu cũ.
+
+## 2027-01-02 14:26 — Đã kiểm thử chẩn đoán phiên Viettel, chờ nạp backend
+Log thiếu laravel_session, HTTP chưa được ghi. core/viettel_auth.py báo HTTP, thiếu cookie và CSRF, không ghi token hoặc báo Done khi đóng. Phát hiện file JS rỗng, bỏ qua cache rỗng/HTML và không lưu phản hồi lỗi. 19 test cách ly đạt. VNPT 6b872522 đang chạy 50 luồng, chưa restart. Tiếp theo nạp lại khi an toàn, kiểm tra mã HTTP và kết quả phiên thật. Chưa xác định nguyên nhân từ dịch vụ hoặc proxy.
+
+## 2027-01-02 15:04 — Đã xác minh phản hồi ban đầu của Viettel
+Backend đã chạy bản chẩn đoán. GET trang SIM qua proxy cấu hình và kết nối trực tiếp đều HTTP 200, không chuyển hướng, không có cookie hoặc CSRF, có dấu hiệu D1N. Qua proxy, HTML đọc được 177 byte, một script, không có title hoặc Set-Cookie. Đây là phản hồi trung gian, chưa xác định vì sao lần tạo phiên trước không đi tiếp. Job VNPT đang chạy khi kiểm tra, không thao tác job. Bước tiếp theo đối chiếu mã HTTP và cookie trong log lần tạo phiên hợp lệ.
+
+## 2027-01-02 15:07 — Viettel, xác minh điểm dừng tạo phiên
+Chromium mặc định trực tiếp hiển thị trang Kho SIM sau 200 → 302 → 200. Sau 61 giây vẫn thiếu laravel_session và thẻ meta CSRF. Thêm chuỗi HTTP vào chẩn đoán. 19 test đạt. Chưa tạo được phiên. VNPT đang chạy, cần tải lại backend khi an toàn và đối chiếu tài liệu tích hợp Viettel.
+
+## 2027-01-02 15:09 — Kiểm tra giao diện Viettel
+Trang chuyển sang /vx/di-dong/sim-so, tìm 6868 trên SIM thường trả trước và trả sau đều hiện 0 kết quả và yêu cầu thử lại. Chưa xác định yêu cầu phiên của API. Cần đối chiếu tài liệu tích hợp được Viettel cấp.
+
+## 2027-01-02 21:33 — Đã kiểm tra mẫu SIM dễ nhớ
+Quét 5.282.177 dòng data/vnpt_6b872522.csv, tìm được 24 số đối xứng đủ 10 chữ số sau khi thêm số 0 đầu. Đã đối chiếu 12 lựa chọn với CSV và lưu bảng riêng ngoài repo. Tách dữ liệu Viettel cũ trong inventory.db. Cần xác nhận tình trạng còn số trực tiếp với nhà mạng trước khi đăng ký.
+
+## 2027-01-02 — Đã xác minh 44 mẫu VNPT
+Đã đối chiếu 44 số riêng biệt, mỗi mẫu một số trong data/vnpt_6b872522.csv. Bảng Documents/VNPT-44-mau.html ngoài repo ghi lượt khớp từng mẫu, có giao nhau. Bước tiếp theo là kiểm tra còn bán khi chọn số.
+
+## 2027-01-02 — Đã kiểm tra sảnh và lặp sát đuôi
+Ưu tiên sảnh và lặp ở cuối. CSV VNPT 6b872522 có 11 sảnh lùi 5 số và 47 số lặp ngay trước sảnh lùi 4 số theo ba mẫu AAA, ABAB, AABB. Đã lưu 58 số khác nhau trong Documents/VNPT-sanh-duoi.html ngoài repo. Kiểm tra còn bán trước khi chọn.
+
+## 2027-01-02 — Đã kiểm tra cặp tăng 1
+Ưu tiên lặp và cặp tăng 1 gần đuôi, loại sảnh lùi. VNPT 6b872522 có đúng một dòng chứa 676869 ở vị trí 4–9. Không có ba cặp tăng 1 liên tiếp sát đuôi trong CSV này hoặc kho Viettel tháng 5. Kiểm tra còn bán khi chọn.
+
+## 2027-01-02 — Đã xác minh quy luật cặp tăng đều
+Ưu tiên quy luật chính xác đến cuối, không cố định bước 1. CSV VNPT 6b872522 có 62 dòng tăng đều 4 cặp cuối, trong đó một dòng tăng đều cả 5 cặp. Cần xác nhận còn bán trước khi chọn.
+
+## 2027-01-02 — Đã xác minh hai kiểu lặp tăng
+Thay tiêu chí cách đều bằng giữ một hàng và tăng nghiêm ngặt hàng kia ở ba cặp cuối. VNPT 6b872522 có 4 giữ hàng chục, 414 giữ đơn vị. Viettel trả sau 23/05/2026 có 500 và 675. Không có bốn cặp. Đã kiểm tra cú pháp JS của Documents/SIM-lap-tang-1593.html ngoài repo. Cần kiểm tra còn bán khi chọn.
+
+## 2027-01-02 — Đã kiểm tra lại số có ít chữ số khác nhau
+Ưu tiên cụm lặp rõ và bộ chữ số nhỏ. Quét toàn CSV VNPT và kho Viettel, đối chiếu NumPy với set trên từng dòng. Không có bộ 2. Bộ 3 sau khi bỏ 0 đầu có 415 VNPT, 488 Viettel trả sau, trong đó 17 và 45 tính cả 0. Sửa con số 12 trước đây do dùng tập lọc sẵn. Bảng Documents/SIM-3-chu-so.html ngoài Git đã kiểm tra cú pháp. Xác nhận còn bán trước khi chọn.
+
+## 2027-01-02 — Đã kiểm tra tần suất chữ số
+Đếm đủ 10 vị trí, kiểm tra chéo bằng sắp xếp từng dòng VNPT 6b872522 và Viettel tháng 5. Không có 7 lần trở lên, 65 số đạt 6 lần, 10.104 số đạt 5 lần. Bảng Documents/SIM-lap-5-6.html ngoài repo đã kiểm tra cú pháp JS. Xác nhận còn bán trước khi chọn.
+
+## 2027-01-02 — Đã kiểm tra mẫu 0 ABA ACA ADA
+Không có dòng nào trùng cả 6 vị trí A trong CSV VNPT 6b872522 hoặc inventory.db kể cả khi cho phép các chữ còn lại trùng nhau. Kiểm tra lại khi có dữ liệu mới.
+
+## 2027-01-02 — Đã xác minh lỗi tạo phiên Viettel, tích hợp còn bị chặn
+Chromium trực tiếp không có laravel_session sau hơn 60 giây. Trang mới gọi omiSearchSimV2, trả mã nghiệp vụ 0 nhưng tìm 6868 hiện 0 kết quả và bảng không khớp. README.md ghi khác biệt so với mã cũ. Cần kiểm chứng giao thức tìm kiếm và phân trang trước khi cập nhật kho.
+
+## 2027-01-02 — Đã xác minh Viettel V2 cho Jobs
+Giữ V1. V2 dùng form Chromium, một luồng, giữ số ở cha, tách khi từ 30 dòng, khi tổng báo thiếu hoặc chưa đủ độ sâu tùy chọn. Kiểm thử SQLite giả lập cha 40, con 20/30/20. Đã sửa hộp thoại rỗng chặn lần tìm sau. Thử trực tiếp trả trước 03444* và 10 nhánh con được cùng 24 số, không chênh lệch. Job tạm 034512 trả trước lưu 1, trả sau 12. 26 test đạt. Xem docs/viettel-v2.md. Chưa kiểm tra proxy hoặc độ phủ toàn mạng, giữ cập nhật kho độc lập V1.
+
+## 2027-01-02 — Đã xác minh 45 luồng Viettel và cập nhật kho V2, thử kho thật bị giới hạn
+Viettel cố định 45 luồng, giữ tách từ 30. Dùng chung Chromium và giãn thao tác tối thiểu 5 giây trong từng lượt vì hai tab độc lập bị báo quá nhanh. Jobs tạm chạy 2 mẫu thật hoàn thành 4 số. Kho tạm bị báo vượt hạn mức, không công bố. Đã kiểm tra 45 luồng bằng dữ liệu giả, cập nhật kho V2 trả trước và trả sau độc lập, 29 test đạt. Đã chạy lại dịch vụ, không thay kho thật. Khi có hạn mức, xác minh cập nhật thực tế trên phạm vi nhỏ theo docs/viettel-v2.md.
+
+## 2027-01-02 — Đã sửa cách hiểu 45 cho Viettel
+Thay quyết định khóa luồng trước đây. V1 và debug gửi page_size=45, V2 chọn desktop theo mã trang (45, mobile 15). Tách từ 30. Khôi phục luồng tùy chọn 1–50 cho Jobs và Kho số V2. 30 kiểm thử đạt, API giữ 7 luồng và chỉnh được khi tiếp tục. Đã khởi động lại. Chưa kiểm tra trực tiếp POST tìm kiếm V2 sau khi chạm hạn mức. Đối chiếu lại khi nhà mạng cấp hạn mức.

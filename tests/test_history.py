@@ -37,7 +37,7 @@ class HistoryTests(unittest.TestCase):
         for h in crawler.logger.handlers:
             self.addCleanup(h.close)
         self.addCleanup(crawler._session.close)
-        with patch.object(crawler._session, "get", side_effect=[
+        with patch.object(store, "MAX_RETRIES", 0), patch.object(crawler._session, "get", side_effect=[
                 response(b'{"errorCode":-1,"message":"busy","data":{"token":"SECRET"}}'),
                 response(b'{"error":"no"}', 503), requests.Timeout("SECRET"),
                 response(b'{"errorCode":0,"data":[],"totalItems":0}'),

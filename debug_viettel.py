@@ -14,7 +14,7 @@ import os
 import requests
 
 sys.path.insert(0, os.path.dirname(__file__))
-from core.config import build_proxies, load_config
+from core.config import VIETTEL_PAGE_SIZE, build_proxies, load_config
 
 API_URL = "https://vietteltelecom.vn/api/get/sim"
 
@@ -85,7 +85,7 @@ def send(session: requests.Session, pattern: str, proxies: dict):
             json={
                 "key_search": pattern,
                 "page": 1,
-                "page_size": 50,
+                "page_size": VIETTEL_PAGE_SIZE,
                 "total_record": 1,
                 "isdn_type": 2,
                 "captcha": "",

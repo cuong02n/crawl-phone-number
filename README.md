@@ -1,5 +1,7 @@
 # Sim Crawler Dashboard
 
+**Jobs Viettel** · [Hướng dẫn V2 và cách quay lại V1](docs/viettel-v2.md). Giao diện mặc định V2 cho job mới. Tài liệu về cookie và Laravel chỉ áp dụng cho V1. Kho số Viettel dùng V2 độc lập. Viettel dùng page_size=45, ngưỡng tách 30 số, số luồng tùy chọn.
+
 ## Chạy cả Phone Crawler bằng một lệnh
 
 Tại thư mục gốc Portfolio, chạy `npm run crawler`. Từ bất kỳ thư mục PowerShell nào trên máy hiện tại, dùng `npm --prefix "D:/CODE/Portfolio" run crawler`.
@@ -99,7 +101,7 @@ Mở trình duyệt tại `http://localhost:8501`.
 - **VNPT luôn kết nối trực tiếp, không cần proxy.** Không gửi thông tin proxy. Không kiểm tra DNS proxy hoặc đọc proxy từ biến môi trường cho VNPT. Giữ quy tắc này khi sửa API, form và crawler.
 
 Trong Settings, nhấn Lưu để gửi `proxy_dns`, `username`, `password` và `proxy_mode` qua `POST /api/config`. Backend local lưu vào `config.json`. Khi tạo job qua `POST /api/jobs`, không gửi lại tài khoản proxy. Viettel và Vietnamobile dùng `no_proxy` để chọn chế độ và đọc cấu hình tại backend khi cần. VNPT gửi `network`, `threads`. Khi đổi máy chủ, kiểm tra cấu hình trên chính backend mới.
-- Viettel cần cookie, CSRF và loại thuê bao 2 hoặc 22. Vietnamobile cần token. Cả hai cần proxy DNS trừ khi chọn `no_proxy`.
+- Viettel V1 cần cookie, CSRF và loại thuê bao 2 hoặc 22. Vietnamobile cần token. Cả hai cần proxy DNS trừ khi chọn `no_proxy`.
 - VNPT tự mở rộng từ 5 đầu số. Một job trên giao diện có thể gửi nhiều truy vấn. Nếu còn pattern lỗi khi hết hàng đợi, trạng thái là `completed_with_errors`. Chọn Retry failed để thử lại các pattern lỗi.
 
 ### Lưu dữ liệu và chuyển máy
@@ -132,7 +134,7 @@ Nhấn **💾 Lưu**. Kiểm tra điều kiện riêng theo nhà mạng ở trê
 
 ### 2. Tạo Job crawl mới
 
-**Viettel:**
+**Viettel V1:**
 
 1. Chọn nhà mạng: `viettel`
 2. Nhập pattern, dùng `?` làm wildcard:
@@ -186,7 +188,7 @@ Khi khởi động lại backend, các job đang chạy dở được tự độ
 **Kho số** và **Jobs** có chức năng, API và dữ liệu riêng. Tạo, chạy, thử lại hay xóa job không tác động đến kho. Cập nhật kho không tạo job, không đọc jobs.db và không cần CSV của Jobs.
 
 1. Mở [Kho số](http://127.0.0.1:3000/projects/phone-crawler/inventory). Chọn **Cập nhật dữ liệu** trên một thẻ hoặc **Chọn kho cần cập nhật** để tạo mốc đầu ngay cả khi chưa từng chạy job.
-2. Kiểm tra nhà mạng, loại thuê bao và số luồng. VNPT kết nối trực tiếp. Viettel tự lấy phiên. Vietnamobile cần token. Nhấn **Bắt đầu cập nhật**.
+2. Kiểm tra nhà mạng, loại thuê bao và số luồng. VNPT kết nối trực tiếp. Viettel dùng V2 với 45 số mỗi trang. Vietnamobile cần token. Nhấn **Bắt đầu cập nhật**.
 3. Theo dõi số đã nhận, số mẫu còn chờ và lỗi ngay trên Kho số. Mỗi backend chạy một lượt cập nhật kho tại một thời điểm. Khi dừng, lỗi, trống hoặc mất tiến trình, kho trước vẫn dùng được. Bắt đầu lại từ đầu nếu bị gián đoạn.
 4. Lịch sử chỉ so sánh các lượt cập nhật kho thành công cùng phạm vi. **Mới** là chưa từng thấy, **Vẫn còn** có trong cả hai lượt, **Xuất hiện lại** từng thấy trước đó nhưng vắng ở lượt trước, **Không còn thấy** vừa vắng ở lượt mới. Chưa thể suy ra số đã bán. Tải CSV theo nhóm hoặc toàn bộ lượt mới nhất. Tra cứu bằng 9–11 chữ số để xem lần đầu và lần cuối thấy theo thời điểm cập nhật. Số VNPT 9 chữ số được thêm 0 ở đầu.
 
@@ -274,3 +276,27 @@ Mở [Jobs](http://127.0.0.1:3000/projects/phone-crawler/jobs) trên máy chạy
 - Khi hết việc, job còn mẫu failed sẽ kết thúc ở completed_with_errors. Kiểm tra nguyên nhân rồi bấm **Thử lại mẫu lỗi** trên chính job đó. Backend chuyển mẫu failed sang pending, sau đó processing rồi done hoặc failed. Mẫu đã done được giữ nguyên. Không tự lặp sau khi kết thúc. Job có thể sinh thêm mẫu con. Thao tác này độc lập với cập nhật Kho số.
 - Số lần lỗi trong lịch sử có thể khác số mẫu cần thử lại. GET /api/failures trả danh sách, GET /api/failures/{id} trả chi tiết. Backend giữ tối đa 2.000 lần lỗi gần nhất trong request_history.db ở gốc backend. Nội dung văn bản được che một số dữ liệu nhạy cảm và giới hạn 16 KiB, bỏ qua phản hồi trên 512 KiB. Timeout có thể không có body. Không thể khôi phục body trước khi bật ghi lịch sử.
 - Khi đổi máy, dừng backend và sao chép thêm request_history.db nếu cần lịch sử, ví dụ từ D:/CODE/crawl-phone-number/request_history.db sang thư mục chứa app.py trên máy mới. Giữ file này riêng tư.
+
+## Hàng đợi thử lại của Jobs
+
+Khi truy vấn một mẫu lỗi, job đưa mẫu đó xuống cuối hàng đợi FIFO. Ví dụ A, B, C chuyển thành B, C, A khi A lỗi. Không chờ theo thời gian. Nếu không còn mẫu nào khác đang chờ, lượt tiếp theo có thể bắt đầu ngay. Thứ tự lấy việc không đảm bảo thứ tự trả kết quả giữa nhiều luồng.
+
+- Mỗi mẫu có một lần xử lý đầu và tối đa 5 lượt tự thử lại. Một lượt có thể gồm nhiều request HTTP. Chỉ khi cả 6 lượt đều lỗi, mẫu mới thành failed. Lỗi dừng cả job như hết phiên vẫn theo luồng xử lý riêng.
+- Cột queue.retry_count trong jobs.db ghi số lượt đã xếp lại. Mẫu chờ thử lại vẫn thuộc pending, không tăng tổng mẫu. Tạm dừng và khởi động lại giữ bộ đếm. Xem trạng thái và lượt thử hiện tại trong Jobs → Chi tiết → Lịch sử lỗi.
+- Dữ liệu cũ giữ nguyên, không tự chạy lại job đã kết thúc. Bấm Thử lại mẫu lỗi để mở một chu kỳ mới cho các mẫu failed, đặt lại bộ đếm của riêng chúng. Kho số dùng hàng đợi độc lập và không áp dụng quy tắc này.
+
+## Chẩn đoán phiên Viettel V1
+
+Nếu Chromium tải trang xong nhưng không tạo được phiên, xem mã HTTP và dòng lỗi cuối trong Jobs. Đóng trình duyệt chỉ là bước dọn tài nguyên. Dòng báo phiên đã lưu mới xác nhận backend đã lưu phiên.
+
+- Với lỗi HTTP của trang chính, backend dừng trước khi chờ cookie. HTTP 403 là yêu cầu bị từ chối, 407 là xác thực proxy thất bại, 429 là giới hạn tần suất. Kiểm tra quyền sử dụng, cấu hình proxy hoặc đợi theo phản hồi dịch vụ.
+- Với HTTP 200, trang có thể vẫn thiếu cookie bắt buộc. Lỗi SESSION liệt kê tên cookie còn thiếu sau thời gian chờ mà không ghi giá trị. Nếu thiếu CSRF, không lưu phiên rỗng. Kiểm tra truy cập trang chính thức trong trình duyệt và liên hệ nhà cung cấp khi cần.
+- Đây là bước tạo phiên trước khi chạy job. Cơ chế thử lại mẫu trong queue không áp dụng cho bước này. Không kết luận lỗi proxy chỉ từ việc trang đã tải nhưng thiếu cookie.
+
+Phiên Viettel cần kiểm tra tính tương thích khi trang đã hiển thị nhưng thiếu laravel_session. Xem mục chẩn đoán trong [hướng dẫn vận hành](docs/VAN_HANH.md).
+
+### Kiểm tra Chromium ngày 02/01/2027
+
+Trang chuyển sang /vx/di-dong/sim-so. Trong phiên Chromium trực tiếp, trang gọi omiSearchSimV2 và nhận JSON thành công khi chưa có laravel_session sau hơn 60 giây. Khi thử 6868 trên SIM thường, trang báo 0 kết quả nhưng bảng vẫn hiện số không khớp. Không dùng bảng này để cập nhật kho khi chưa xác nhận bộ lọc.
+
+Backend hiện chờ laravel_session và D1N trong core/viettel_auth.py trước khi dùng /api/get/sim trong crawlers/viettel.py. Lỗi thiếu cookie xảy ra trước bước tìm SIM. Tăng retry của queue không giải quyết được. Cần đối chiếu giao thức tích hợp hiện hành và xác minh kết quả theo mẫu trước khi bật lại cập nhật Viettel.

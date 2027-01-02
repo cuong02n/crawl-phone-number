@@ -5,7 +5,7 @@ import uuid
 import requests
 
 from core.base_crawler import BaseCrawler, SessionExpiredError
-from core.config import build_proxies, load_config
+from core.config import VIETTEL_PAGE_SIZE, build_proxies, load_config
 
 _HEADERS = {
     "accept": "application/json, text/plain, */*",
@@ -181,7 +181,7 @@ class ViettelCrawler(BaseCrawler):
         resp = self._send(self._tl.session.post,
             self.API_URL,
             json={
-                "key_search": pattern, "page": 1, "page_size": 50,
+                "key_search": pattern, "page": 1, "page_size": VIETTEL_PAGE_SIZE,
                 "total_record": 1, "isdn_type": self._isdn_type,
                 "captcha": "", "sid": "", "page_type": "",
             },

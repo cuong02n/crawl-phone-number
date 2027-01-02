@@ -20,15 +20,21 @@ import uuid
 from playwright.async_api import async_playwright
 
 from core.config import load_config
+from core.request_errors import SessionSetupError
 
 TARGET_URL    = "https://vietteltelecom.vn/di-dong/sim-so"
-_TIMEOUT      = 60_000        # ms — budget for first-byte + cookie polling combined
+_TIMEOUT      = 60_000        # ms — per navigation attempt and separately for cookie polling
 _JS_CACHE_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "cache", "viettel_js")
 _JS_CACHE_TTL = 24 * 3600    # seconds — re-download JS after 24 h
 _BLOCK_TYPES  = {"image", "stylesheet", "font", "media"}   # never needed for cookies
 
 SESSION_CACHE_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "cache", "viettel_session.json")
 SESSION_TTL        = 60 * 60  # seconds — reuse session for 1 hour before re-fetching
+
+
+def _usable_script(body: bytes) -> bool:
+    content = body.lstrip()
+    return bool(content) and not content.startswith(b"<")
 
 
 # ── Core fetch ──────────────────────────────────────────────────────────────────
@@ -46,7 +52,8 @@ async def _fetch_credentials(
     all_js = [f for f in os.listdir(_JS_CACHE_DIR) if f.endswith(".js")]
     fresh  = sum(
         1 for f in all_js
-        if time.time() - os.path.getmtime(os.path.join(_JS_CACHE_DIR, f)) < _JS_CACHE_TTL
+        if os.path.getsize(os.path.join(_JS_CACHE_DIR, f)) > 0
+        and time.time() - os.path.getmtime(os.path.join(_JS_CACHE_DIR, f)) < _JS_CACHE_TTL
     )
     if fresh:
         step(f"📦 JS cache: {fresh}/{len(all_js)} file còn hạn — sẽ dùng local, không qua proxy")
@@ -100,6 +107,8 @@ async def _fetch_credentials(
                         try:
                             with open(cache_path, "rb") as fh:
                                 body = fh.read()
+                            if not _usable_script(body):
+                                raise ValueError("Invalid cache entry")
                             js_cache_hit[0] += 1
                             await route.fulfill(
                                 status=200,
@@ -114,6 +123,10 @@ async def _fetch_credentials(
                 try:
                     resp = await route.fetch()
                     body = await resp.body()
+                    if resp.status != 200 or not _usable_script(body):
+                        step(f"JS · HTTP {resp.status} · {len(body)} byte · không lưu cache")
+                        await route.fulfill(response=resp)
+                        return
                     try:
                         with open(cache_path, "wb") as fh:
                             fh.write(body)
@@ -145,6 +158,16 @@ async def _fetch_credentials(
                 f"chặn {blocked[0]})"
             )
 
+        # JavaScript may navigate again after the initial HTTP response.
+        documents = []
+
+        def on_document(response):
+            req = response.request
+            if req.is_navigation_request() and req.frame == page.main_frame:
+                documents.append(response.status)
+                step(f"Trang chính · HTTP {response.status}")
+
+        page.on("response", on_document)
         page.on("domcontentloaded", _on_dom)
         page.on("load", _on_load)
 
@@ -155,17 +178,34 @@ async def _fetch_credentials(
         try:
             # "commit" = first response bytes → cookies from Set-Cookie headers
             # are already available; anti-bot JS sets D1N shortly after.
-            await _goto_with_retry(page, TARGET_URL, timeout=_TIMEOUT, on_step=step, no_proxy=(proxy_server is None))
+            response = await _goto_with_retry(page, TARGET_URL, timeout=_TIMEOUT, on_step=step, no_proxy=(proxy_server is None))
             ms = int((time.time() - t0) * 1000)
-            step(f"✓ Server phản hồi {ms} ms — đang tải page nền…")
+            if response is None:
+                raise SessionSetupError("Không nhận được phản hồi HTTP từ trang Viettel.")
+            status = response.status
+            step(f"Trang Viettel · HTTP {status} · {ms} ms")
+            if not 200 <= status < 300:
+                raise RuntimeError(f"HTTP {status} · Viettel")
+            if response.request.redirected_from is not None:
+                step("Trang đã chuyển hướng trước khi nhận phản hồi.")
 
             step("⏳ Chờ laravel_session + D1N…")
-            await _wait_for_cookies(
-                context,
-                required=["laravel_session", "D1N"],
-                timeout=_TIMEOUT,
-                on_step=step,
-            )
+            started = time.monotonic()
+            try:
+                await _wait_for_cookies(
+                    context,
+                    required=["laravel_session", "D1N"],
+                    timeout=_TIMEOUT,
+                    on_step=step,
+                    started=started,
+                )
+
+            except SessionSetupError as exc:
+                chain = " → ".join(map(str, documents[-8:])) or str(status)
+                raise SessionSetupError(
+                    f"Trang chính HTTP {chain}. {exc} "
+                    "Kiểm tra tính tương thích của luồng tạo phiên với trang hiện tại."
+                ) from exc
 
             cookies = {c["name"]: c["value"] for c in await context.cookies()}
             got = [k for k in ("laravel_session", "D1N", "XSRF-TOKEN") if cookies.get(k)]
@@ -187,12 +227,14 @@ async def _fetch_credentials(
             csrf = meta_csrf or unquote(cookies.get("XSRF-TOKEN", ""))
 
             src = "meta tag" if meta_csrf else "XSRF-TOKEN cookie"
-            step(f"✓ csrf từ {src}: {csrf[:16]}…")
+            if not csrf:
+                raise SessionSetupError(f"Trang trả HTTP {status} nhưng thiếu CSRF. Chưa tạo phiên.")
+            step(f"✓ Đã nhận CSRF từ {src}")
 
         finally:
             await browser.close()
             step(
-                f"✓ Done  (JS: {js_cache_hit[0]} cache / {js_fetched[0]} proxy, "
+                f"Đã đóng Chromium (JS: {js_cache_hit[0]} cache / {js_fetched[0]} proxy, "
                 f"chặn {blocked[0]} resource)"
             )
 
@@ -221,10 +263,10 @@ async def _goto_with_retry(page, url: str, timeout: int, on_step=None, no_proxy:
     last_exc: Exception | None = None
     for attempt in range(1, 4):
         try:
-            await page.goto(url, timeout=timeout, wait_until="commit")
+            response = await page.goto(url, timeout=timeout, wait_until="commit")
             if attempt > 1:
                 step(f"✓ goto OK ở lần thử {attempt}")
-            return
+            return response
         except Exception as e:
             last_exc = e
             err_short = str(e).splitlines()[0][:200]
@@ -259,25 +301,25 @@ async def _goto_with_retry(page, url: str, timeout: int, on_step=None, no_proxy:
     raise RuntimeError(f"Page.goto fail sau 3 lần thử: {err_str}\n{hint}") from last_exc
 
 
-async def _wait_for_cookies(context, required: list[str], timeout: int, on_step=None):
-    """Poll until every cookie in `required` is non-empty, or raise TimeoutError."""
-    deadline    = time.time() + timeout / 1000
-    last_report = time.time()
-    while time.time() < deadline:
-        jar     = {c["name"]: c["value"] for c in await context.cookies()}
-        missing = [n for n in required if not jar.get(n)]
+async def _wait_for_cookies(context, required: list[str], timeout: int, on_step=None, *, started):
+    """Check once more at the deadline before reporting missing cookie names."""
+    deadline = started + timeout / 1000
+    last_report = started
+    while True:
+        jar = {c["name"]: c["value"] for c in await context.cookies()}
+        missing = [name for name in required if not jar.get(name)]
         if not missing:
             return
-        now = time.time()
+        now = time.monotonic()
+        if now >= deadline:
+            raise SessionSetupError(
+                f"Sau {now - started:.0f}s vẫn thiếu cookie "
+                f"{', '.join(missing)}. Chưa tạo phiên."
+            )
         if on_step and now - last_report >= 3:
-            remaining = int(deadline - now)
-            on_step(f"  … chờ {', '.join(missing)} (còn ~{remaining}s)")
+            on_step(f"  … chờ {', '.join(missing)} (còn ~{int(deadline - now)}s)")
             last_report = now
-        await asyncio.sleep(0.4)
-
-    jar     = {c["name"]: c["value"] for c in await context.cookies()}
-    missing = [n for n in required if not jar.get(n)]
-    raise TimeoutError(f"Cookie(s) chưa có sau {timeout // 1000}s: {', '.join(missing)}")
+        await asyncio.sleep(min(0.4, deadline - now))
 
 
 # ── Proxy helpers ───────────────────────────────────────────────────────────────
