@@ -108,3 +108,6 @@ Quét 5.282.177 dòng data/vnpt_6b872522.csv, tìm được 24 số đối xứn
 
 ## 2027-01-02 — Đã xác minh 44 mẫu VNPT
 Đã đối chiếu 44 số riêng biệt, mỗi mẫu một số trong data/vnpt_6b872522.csv. Bảng Documents/VNPT-44-mau.html ngoài repo ghi lượt khớp từng mẫu, có giao nhau. Bước tiếp theo là kiểm tra còn bán khi chọn số.
+
+## 2027-01-02 — Đã kiểm tra sảnh và lặp sát đuôi
+Ưu tiên sảnh và lặp ở cuối. CSV VNPT 6b872522 có 11 sảnh lùi 5 số và 47 số lặp ngay trước sảnh lùi 4 số theo ba mẫu AAA, ABAB, AABB. Đã lưu 58 số khác nhau trong Documents/VNPT-sanh-duoi.html ngoài repo. Kiểm tra còn bán trước khi chọn.
