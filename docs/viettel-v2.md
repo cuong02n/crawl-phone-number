@@ -49,11 +49,11 @@ Kho cũ được giữ nếu hủy, gặp lỗi, còn mẫu chưa xử lý hoặ
 
 ## Luồng và giới hạn
 
-Mỗi trang yêu cầu 45 số, ngưỡng tách là 30 số. V1 và debug_viettel.py gửi page_size=45. V2 dùng form máy tính của Viettel với Chromium 1440 × 900. Mã trang hiện chọn 45 trên máy tính và 15 trên di động. Nếu trang thay đổi, kiểm tra lại kích thước trang. Kết quả thực tế có thể ít hơn 45. Khi chỉ có một mẫu, chỉ một luồng có việc. V2 dùng chung một Chromium và một phiên cho mỗi lượt quét, mỗi luồng có trang riêng khi có việc. Để tránh các trang gửi dồn, thời điểm bắt đầu hai thao tác tìm hoặc chuyển trang cách nhau tối thiểu 5 giây trong một lượt. Không khởi chạy nhiều lượt để tăng tốc. Khi có RATE_LIMIT, dừng và chờ nhà mạng cấp lại hạn mức. Không có thời gian đặt lại đã xác nhận.
+Mỗi trang yêu cầu 45 số (`page_size=45`), ngưỡng tách là 30 số. V2 gửi trực tiếp 1 request HTTP `POST` không lưu cookie tới `omiSearchSimV2` cho mỗi mẫu (không mở Chromium, không tải trang/tài nguyên phụ). Khi dùng proxy (`no_proxy=False`), mỗi request đóng kết nối (`Connection: close`) và không gắn `-session-` để proxy xoay 1 IP/request; các luồng chạy song song không bị khóa 5 giây, nếu 1 IP gặp `RATE_LIMIT` mẫu sẽ quay lại cuối hàng đợi FIFO để thử trên IP khác. Khi chạy trực tiếp (`no_proxy=True`, 1 IP duy nhất), V2 giữ giãn cách 5 giây giữa các request và dừng job ngay nếu gặp `RATE_LIMIT`.
 
 ## Cách xử lý kết quả và lỗi
 
-- crawlers/viettel_v2.py mở SIM thường, kiểm tra hai ô thuê bao và đọc JSON từ phản hồi omiSearchSimV2 ứng với thao tác tìm kiếm. Không đọc bảng cũ sau lần tìm rỗng. Chỉ đóng thông báo đã nhận diện về việc không có dữ liệu.
+- `crawlers/viettel_v2.py` gửi trực tiếp `POST https://apigami.viettel.vn/mvt-api/myviettel.php/omiSearchSimV2` với `isdn_type`, `page=1`, `page_size=45`, `key_search` và đọc JSON phản hồi. Không giữ phiên/cookie và không phụ thuộc bảng HTML hay Chromium.
 - Kiểm tra HTTP, mã nghiệp vụ, danh sách data, định dạng isdn, đầu số và số trùng. totalItems có thể là 0 ngay cả khi có dữ liệu. Nếu tổng lớn hơn số dòng nhận được, V2 tách tiếp khi có thể.
 - Từ 30 số trở lên, hoặc chưa đủ độ sâu tối thiểu, tách thành 10 nhánh theo chữ số tiếp theo. Đủ 10 chữ số thì dừng. V2 lưu cả kết quả cha, khử trùng trong cùng CSV kể cả khi resume. Việc đánh dấu cha hoàn thành và thêm nhánh con nằm trong một giao dịch SQLite. V1 giữ cách lưu ở lá.
 - Dưới 30 là ước lượng. Hoàn thành hàng đợi không chứng minh đã thu đủ mọi số. Website có thể thay đổi kết quả giữa hai lượt. Không suy ra số đã bán chỉ vì không thấy ở một lượt tìm.

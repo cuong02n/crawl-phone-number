@@ -1,12 +1,12 @@
-import asyncio
 import tempfile
+import threading
 import unittest
 from pathlib import Path
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import Mock, patch
 
 import core.job_store as db
 from core.request_errors import CarrierLimitError, SessionSetupError, describe_error
-from crawlers.viettel_v2 import ViettelV2Crawler, parse_result, search_text
+from crawlers.viettel_v2 import SEARCH, ViettelV2Crawler, parse_result, search_text
 
 
 class ViettelV2Tests(unittest.TestCase):
@@ -74,35 +74,21 @@ class ViettelV2Tests(unittest.TestCase):
         self.c._accept_result(self.pattern, [])
         self.assertEqual(self.store.get_progress(self.jid)['pending'], 10)
 
-
-    def test_empty_dialog_closed_before_next_search(self):
-        page = Mock()
-        dialog = page.get_by_role.return_value.filter.return_value
-        dialog.wait_for = AsyncMock()
-        dialog.get_by_text.return_value.click = AsyncMock()
-        asyncio.run(self.c._close_empty_result(page))
-        dialog.get_by_text.assert_called_once_with("Quay lại", exact=True)
-        dialog.get_by_text.return_value.click.assert_called_once()
-        dialog.wait_for.assert_called_with(state="hidden")
-
     def test_24_stops_in_auto_mode(self):
         self.c.fetch = lambda pattern: ["03444" + str(i).zfill(5) for i in range(24)]
         self.c.run()
         self.assertEqual(self.store.get_progress(self.jid)["done"], 1)
         self.assertEqual(self.store.get_job(self.jid)["total_saved"], 24)
 
-    def test_45_workers_share_loop_without_crossing_results(self):
-        # Hold the first batch until every worker has picked a different task.
+    def test_45_workers_run_concurrently_without_crossing_results(self):
         self.store.enqueue(self.jid, [f"035{i:02d}?????" for i in range(44)])
         workers = set()
-        async def search(num, pattern, request):
-            workers.add(num)
-            for _ in range(500):
-                if len(workers) == 45:
-                    break
-                await asyncio.sleep(.01)
-            return [pattern.replace("?", "0")], 0
-        self.c._search = search
+        barrier = threading.Barrier(45, timeout=5)
+        def fetch(pattern):
+            workers.add(self.c._tl.num)
+            barrier.wait()
+            return [pattern.replace("?", "0")]
+        self.c.fetch = fetch
         self.c.run(45)
         self.assertEqual(len(workers), 45)
         self.assertEqual(self.store.get_job(self.jid)["total_saved"], 45)
@@ -125,3 +111,56 @@ class ViettelV2Tests(unittest.TestCase):
         self.assertEqual(legacy._send.call_args.kwargs["json"]["page_size"], 45)
         rows = [dict(isdn=f"03444{i:05d}") for i in range(45)]
         self.assertEqual(len(parse_result(dict(errorCode=0, data=rows), self.pattern)), 45)
+
+    def test_proxy_fetch_is_stateless_single_post_without_delay(self):
+        jid = self.store.create_job('viettel', self.pattern,
+                                    dict(no_proxy=False, isdn_type=22, viettel_version='v2'))
+        c = ViettelV2Crawler(jid, self.store)
+        self.addCleanup(c.logger.handlers[0].close)
+        resp = Mock(status_code=200)
+        resp.json.return_value = dict(errorCode=0, totalItems=0, data=[dict(isdn='344400001')])
+        with patch("crawlers.viettel_v2.load_config",
+                   return_value=dict(proxy_dns="1.2.3.4:8080", username="u", password="p")), \
+             patch.object(c, "_send", return_value=resp) as send_mock, \
+             patch.object(c, "_pace_direct") as pace_mock:
+            out = c.fetch(self.pattern)
+        self.assertEqual(out, ['0344400001'])
+        pace_mock.assert_not_called()
+        send_mock.assert_called_once()
+        _, url = send_mock.call_args.args
+        kw = send_mock.call_args.kwargs
+        self.assertEqual(url, SEARCH)
+        self.assertEqual(kw["params"]["page_size"], "45")
+        self.assertEqual(kw["params"]["isdn_type"], "22")
+        self.assertEqual(kw["params"]["key_search"], "03444*")
+        self.assertEqual(kw["headers"]["Connection"], "close")
+        self.assertNotIn("-session-", kw["proxies"]["https"])
+
+    def test_proxy_rate_limit_retries_while_direct_stops(self):
+        jid = self.store.create_job('viettel', self.pattern,
+                                    dict(no_proxy=False, isdn_type=2, viettel_version='v2'))
+        c = ViettelV2Crawler(jid, self.store)
+        self.addCleanup(c.logger.handlers[0].close)
+        limit_resp = Mock(status_code=200)
+        limit_resp.json.return_value = dict(errorCode=1, message="Vượt quá hạn mức tìm kiếm sim số")
+        ok_resp = Mock(status_code=200)
+        ok_resp.json.return_value = dict(errorCode=0, totalItems=0, data=[dict(isdn='344400009')])
+        with patch("crawlers.viettel_v2.load_config",
+                   return_value=dict(proxy_dns="1.2.3.4:8080", username="u", password="p")), \
+             patch.object(c, "_send", side_effect=[limit_resp, ok_resp]):
+            c.run(threads=1)
+        self.assertEqual(self.store.get_job(jid)["status"], "completed")
+        self.assertEqual(self.store.get_job(jid)["total_saved"], 1)
+
+    def test_v2_expands_full_network_root_to_30_seeds(self):
+        jid = self.store.create_job('viettel', '0?????????',
+                                    dict(no_proxy=True, isdn_type=2, viettel_version='v2'))
+        c = ViettelV2Crawler(jid, self.store)
+        self.addCleanup(c.logger.handlers[0].close)
+        seen = []
+        c.fetch = lambda p: (seen.append(p), [])[1]
+        c.run(threads=1)
+        self.assertEqual(len(seen), 30)
+        self.assertEqual(seen[0], '030???????')
+        self.assertEqual(seen[-1], '099???????')
+        self.assertEqual(self.store.get_job(jid)["status"], "completed")
