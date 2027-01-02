@@ -117,3 +117,6 @@ Quét 5.282.177 dòng data/vnpt_6b872522.csv, tìm được 24 số đối xứn
 
 ## 2027-01-02 — Đã xác minh quy luật cặp tăng đều
 Ưu tiên quy luật chính xác đến cuối, không cố định bước 1. CSV VNPT 6b872522 có 62 dòng tăng đều 4 cặp cuối, trong đó một dòng tăng đều cả 5 cặp. Cần xác nhận còn bán trước khi chọn.
+
+## 2027-01-02 — Đã xác minh hai kiểu lặp tăng
+Thay tiêu chí cách đều bằng giữ một hàng và tăng nghiêm ngặt hàng kia ở ba cặp cuối. VNPT 6b872522 có 4 giữ hàng chục, 414 giữ đơn vị. Viettel trả sau 23/05/2026 có 500 và 675. Không có bốn cặp. Đã kiểm tra cú pháp JS của Documents/SIM-lap-tang-1593.html ngoài repo. Cần kiểm tra còn bán khi chọn.
