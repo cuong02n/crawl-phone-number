@@ -31,11 +31,10 @@ from core.viettel_auth import (
     SESSION_TTL,
 )
 from core.filters import PRESETS, resolve_preset
-from core.inventory import Inventory, scope
-from core.refresh import Refresh
+from core.inventory import Inventory
 from core.job_store import DATA_DIR, JobStatus, JobStore
 from crawlers.viettel import ViettelCrawler
-from crawlers.viettel_v2 import ViettelV2Crawler, search_text, inventory_seeds
+from crawlers.viettel_v2 import ViettelV2Crawler, inventory_seeds
 from crawlers.vnpt import VNPTCrawler
 from crawlers.vietnamobile import VietnamobileCrawler
 
@@ -47,19 +46,14 @@ _broadcast_task: asyncio.Task | None = None
 inventory = None
 
 
-refresh = None
-
-
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global _broadcast_task, inventory, refresh
+    global _broadcast_task, inventory
     inventory = Inventory()
-    refresh = Refresh(inventory)
     print("[WS] startup — creating broadcast task", flush=True)
     _broadcast_task = asyncio.create_task(_broadcast())
     print(f"[WS] broadcast task created: {_broadcast_task}", flush=True)
     yield
-    refresh.cancel()
     if _broadcast_task:
         _broadcast_task.cancel()
         try:
@@ -270,6 +264,28 @@ _start_lock = threading.Lock()
 _job_threads: dict[str, threading.Thread] = {}
 
 
+def _publish_if_complete(job_id: str):
+    if inventory is None:
+        return
+    job = store.get_job(job_id)
+    if not job or job["status"] != JobStatus.COMPLETED or not job["total_saved"]:
+        return
+    prog = store.get_progress(job_id)
+    if prog["failed"] or prog["pending"]:
+        return
+    try:
+        inventory.publish(job)
+    except ValueError:
+        pass
+
+
+def _run_job(job_id: str, crawler, threads: int):
+    try:
+        crawler.run(threads=threads)
+    finally:
+        _publish_if_complete(job_id)
+
+
 def _start(job_id: str, network: str, retry: bool = False):
     with _start_lock:
         previous = _job_threads.get(job_id)
@@ -283,7 +299,7 @@ def _start(job_id: str, network: str, retry: bool = False):
         crawler = _make_crawler(job_id, network)
         _crawlers[job_id] = crawler
         threads = int(store.get_meta(job_id).get("threads", 1))
-        worker = threading.Thread(target=crawler.run, kwargs={"threads": threads}, daemon=True)
+        worker = threading.Thread(target=_run_job, args=(job_id, crawler, threads), daemon=True)
         _job_threads[job_id] = worker
         worker.start()
 
@@ -559,7 +575,7 @@ def list_jobs():
 
 @app.get("/api/inventory")
 def inventory_report():
-    return {**refresh.report(), **inventory.report()}
+    return inventory.report()
 
 
 @app.get("/api/inventory/lookup")
@@ -594,19 +610,16 @@ def export_inventory(revision: str, group: str):
 _create_lock = threading.Lock()
 
 
-def _scan_settings(body: ScanSettings, *, inventory=False):
+def _scan_settings(body: ScanSettings):
     if body.network not in ("viettel", "vnpt", "vietnamobile"):
         raise HTTPException(400, "network must be 'viettel', 'vnpt' or 'vietnamobile'")
     if body.viettel_version not in ("v1", "v2"):
         raise HTTPException(400, "viettel_version phải là v1 hoặc v2.")
-    if body.viettel_version == "v2" or (inventory and body.network == "viettel"):
+    if body.viettel_version == "v2":
         if body.network != "viettel" or body.isdn_type not in (2, 22):
             raise HTTPException(400, "V2 chỉ dùng cho Viettel, loại 2 hoặc 22.")
         try:
-            if inventory:
-                inventory_seeds(body.pattern)
-            else:
-                search_text(body.pattern)
+            inventory_seeds(body.pattern)
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from exc
         if not body.no_proxy:
@@ -647,22 +660,6 @@ def _scan_settings(body: ScanSettings, *, inventory=False):
         meta = {}
     meta["threads"] = max(1, min(50, body.threads))
     return seed, meta
-
-
-@app.post("/api/inventory/refresh", status_code=202)
-def refresh_inventory(body: ScanSettings):
-    seed, meta = _scan_settings(body, inventory=True)
-    key = scope({"network": body.network, "pattern": seed, "meta": json.dumps(meta)})
-    if not refresh.start(key, body.network, seed, meta):
-        raise HTTPException(409, "Kho đang được cập nhật.")
-    return {"scope": key}
-
-
-@app.post("/api/inventory/cancel")
-def cancel_inventory():
-    if not refresh.cancel():
-        raise HTTPException(409, "Không có lượt cập nhật có thể dừng.")
-    return {"status": "stopping"}
 
 
 @app.post("/api/jobs")
@@ -812,9 +809,14 @@ def recent_numbers(limit: int = 60):
 
 @app.get("/api/data/files")
 def list_data_files():
-    files = sorted(glob.glob(os.path.join(DATA_DIR, "*.csv")))
+    files = sorted(glob.glob(os.path.join(DATA_DIR, "*.csv")), key=os.path.getmtime, reverse=True)
     return [
-        {"path": f, "name": os.path.basename(f), "size": os.path.getsize(f)}
+        {
+            "path": f, 
+            "name": os.path.basename(f), 
+            "size": os.path.getsize(f),
+            "updated_at": os.path.getmtime(f) * 1000
+        }
         for f in files
     ]
 

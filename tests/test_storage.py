@@ -184,21 +184,25 @@ class StorageTests(unittest.TestCase):
                 app.test_proxy()
             self.assertIn("TIMEOUT", err.exception.detail)
 
-    def test_job_lifecycle_does_not_publish_inventory(self):
+    def test_completed_job_auto_publishes_to_inventory(self):
         from core.inventory import Inventory
-        from core.refresh import Refresh
         with patch.object(db, "JobStore", return_value=self.store):
             import app
         inv = Inventory(self.root / "inventory.db")
         with patch.object(app, "store", self.store), patch.object(app, "inventory", inv), \
-                patch.object(app, "refresh", Refresh(inv)), patch.object(app, "_start"):
+                patch.object(app, "_start"):
             self.store.delete_job(self.job)
-            before = app.inventory_report()
             jid = app.create_job(app.CreateJobRequest(network="vnpt"))["job_id"]
             Path(self.store.get_output_file(jid)).write_text("821111111\n")
             self.store.increment_saved(jid, 1)
+            self.store.set_status(jid, db.JobStatus.PAUSED)
+            app._publish_if_complete(jid)
+            self.assertEqual(app.inventory_report()["runs"], [])
             self.store.mark_done(jid, self.store.pop_next(jid))
             self.store.set_status(jid, db.JobStatus.COMPLETED)
-            self.assertEqual(app.inventory_report(), before)
+            app._publish_if_complete(jid)
+            runs = app.inventory_report()["runs"]
+            self.assertEqual(len(runs), 1)
+            self.assertEqual((runs[0]["scope"], runs[0]["total"]), ("vnpt:0:all", 1))
             app.delete_job(jid)
-            self.assertEqual(app.inventory_report(), before)
+            self.assertEqual(len(app.inventory_report()["runs"]), 1)
