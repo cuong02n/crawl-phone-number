@@ -123,3 +123,6 @@ Thay tiêu chí cách đều bằng giữ một hàng và tăng nghiêm ngặt h
 
 ## 2027-01-02 — Đã kiểm tra lại số có ít chữ số khác nhau
 Ưu tiên cụm lặp rõ và bộ chữ số nhỏ. Quét toàn CSV VNPT và kho Viettel, đối chiếu NumPy với set trên từng dòng. Không có bộ 2. Bộ 3 sau khi bỏ 0 đầu có 415 VNPT, 488 Viettel trả sau, trong đó 17 và 45 tính cả 0. Sửa con số 12 trước đây do dùng tập lọc sẵn. Bảng Documents/SIM-3-chu-so.html ngoài Git đã kiểm tra cú pháp. Xác nhận còn bán trước khi chọn.
+
+## 2027-01-02 — Đã kiểm tra tần suất chữ số
+Đếm đủ 10 vị trí, kiểm tra chéo bằng sắp xếp từng dòng VNPT 6b872522 và Viettel tháng 5. Không có 7 lần trở lên, 65 số đạt 6 lần, 10.104 số đạt 5 lần. Bảng Documents/SIM-lap-5-6.html ngoài repo đã kiểm tra cú pháp JS. Xác nhận còn bán trước khi chọn.
