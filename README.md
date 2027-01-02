@@ -1,5 +1,7 @@
 # Sim Crawler Dashboard
 
+[Bàn giao Viettel V2 cho agent tiếp theo · 02/01/2027](docs/HANDOFF_VIETTEL_V2.md)
+
 **Jobs Viettel** · [Hướng dẫn V2 và cách quay lại V1](docs/viettel-v2.md). Giao diện mặc định V2 cho job mới. Tài liệu về cookie và Laravel chỉ áp dụng cho V1. Kho số Viettel dùng V2 độc lập. Viettel dùng page_size=45, ngưỡng tách 30 số, số luồng tùy chọn.
 
 ## Chạy cả Phone Crawler bằng một lệnh

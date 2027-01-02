@@ -141,3 +141,6 @@ Viettel cố định 45 luồng, giữ tách từ 30. Dùng chung Chromium và g
 
 ## 2027-01-02 — Đã sửa cách hiểu 45 cho Viettel
 Thay quyết định khóa luồng trước đây. V1 và debug gửi page_size=45, V2 chọn desktop theo mã trang (45, mobile 15). Tách từ 30. Khôi phục luồng tùy chọn 1–50 cho Jobs và Kho số V2. 30 kiểm thử đạt, API giữ 7 luồng và chỉnh được khi tiếp tục. Đã khởi động lại. Chưa kiểm tra trực tiếp POST tìm kiếm V2 sau khi chạm hạn mức. Đối chiếu lại khi nhà mạng cấp hạn mức.
+
+## 2027-01-02 23:19 UTC+7 — Đã hoàn tất [bàn giao Viettel V2](docs/HANDOFF_VIETTEL_V2.md)
+Đã kiểm tra API và giao diện phản hồi, 4 job hoàn thành, kho không chạy. Không gửi thêm lượt tìm kiếm. Quyết định cuối là 45 số/trang, 1–50 luồng tùy chọn, tách từ 30. Tiếp theo xác minh POST V2 khi có hạn mức và thử cập nhật kho nhỏ trong DB tạm.

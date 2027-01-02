@@ -1,5 +1,7 @@
 # Viettel V2 cho Jobs và Kho số
 
+[Bàn giao Viettel V2 cho agent tiếp theo · 02/01/2027](HANDOFF_VIETTEL_V2.md)
+
 ## Chạy trên máy hiện tại hoặc máy mới
 
 Mã nguồn thuộc hai repo. Dùng `git rev-parse --show-toplevel` trong từng repo để xác định thư mục trên máy mới. Vào PowerShell, thay hai đường dẫn sau cho đúng máy. Dùng cùng Python với launcher, ưu tiên .venv của backend.
